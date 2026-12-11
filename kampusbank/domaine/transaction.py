@@ -1,0 +1,42 @@
+"""Transaction bancaire immuable."""
+
+from dataclasses import dataclass
+from datetime import datetime
+from decimal import Decimal
+from enum import Enum
+
+
+class TypeTransaction(Enum):
+    """Nature d'une transaction."""
+
+    DEPOT = "DEPOT"
+    RETRAIT = "RETRAIT"
+    VIREMENT_EMIS = "VIREMENT_EMIS"
+    VIREMENT_RECU = "VIREMENT_RECU"
+    ANNULATION = "ANNULATION"
+
+
+@dataclass(frozen=True)
+class Transaction:
+    """Ligne d'historique.
+
+    reference_id relie un VIREMENT_RECU à son VIREMENT_EMIS, et une ANNULATION
+    à l'opération annulée.
+    """
+
+    id: int
+    compte_source_id: int | None
+    compte_destinataire_id: int | None
+    type: TypeTransaction
+    montant: Decimal
+    libelle: str
+    date: datetime
+    reference_id: int | None = None
+
+    def concerne(self, compte_id: int) -> bool:
+        """Indique si la transaction figure dans l'historique du compte."""
+        if self.type is TypeTransaction.VIREMENT_EMIS:
+            return self.compte_source_id == compte_id
+        if self.type is TypeTransaction.VIREMENT_RECU:
+            return self.compte_destinataire_id == compte_id
+        return compte_id in (self.compte_source_id, self.compte_destinataire_id)

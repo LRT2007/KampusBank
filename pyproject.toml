@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kampusbank"
+version = "1.0.0"
+description = "Application de gestion bancaire pour la banque fictive KampusBank"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = ["bcrypt>=4.0"]
+
+[project.optional-dependencies]
+mysql = ["PyMySQL>=1.1"]
+dev = ["pytest>=8", "mypy>=1.10", "ruff>=0.5", "PyMySQL>=1.1", "types-PyMySQL"]
+
+[project.scripts]
+kampusbank = "kampusbank.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["kampusbank*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["kampusbank", "tests", "scripts"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "N", "UP", "B"]

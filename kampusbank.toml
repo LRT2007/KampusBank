@@ -1,0 +1,33 @@
+# Configuration de KampusBank (aucun de ces paramètres n'est écrit en dur dans le code)
+
+[persistance]
+type = "json"                      # "json" ou "mysql"
+fichier = "data/kampusbank.json"   # relatif à ce fichier de configuration
+
+[mysql]
+hote = "localhost"
+port = 3306
+utilisateur = "kampus"
+mot_de_passe = "kampus"
+base = "kampusbank"
+
+[securite]
+max_echecs = 5               # RG3 : échecs consécutifs avant blocage
+duree_blocage_minutes = 15   # RG3 : durée du blocage
+bcrypt_tours = 12            # coût du hachage bcrypt
+
+[operations]
+depot_minimum = "1.00"       # RG8
+retrait_minimum = "1.00"     # RG9
+retrait_maximum = "1000.00"  # RG9
+virement_minimum = "1.00"    # RG10
+
+[administrateur]
+# Compte créé au premier lancement s'il n'existe aucun administrateur
+nom = "Admin"
+prenom = "Kampus"
+email = "admin@kampusbank.fr"
+mot_de_passe = "Admin1234"
+telephone = "0100000000"
+adresse = "1 place de la Banque, 75001 Paris"
+date_naissance = "1990-01-01"
