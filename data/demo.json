@@ -1,8 +1,8 @@
 {
   "sequences": {
-    "users": 7,
-    "comptes": 13,
-    "transactions": 37
+    "users": 6,
+    "comptes": 10,
+    "transactions": 33
   },
   "users": [
     {
@@ -13,7 +13,7 @@
       "telephone": "0100000000",
       "adresse": "1 place de la Banque, 75001 Paris",
       "date_naissance": "1990-01-01",
-      "mot_de_passe_hash": "$2b$12$63MN7134ny3BftRNKJdzSOAAXt5uilcjxggc/Fh4cr9Ciher7xi5m",
+      "mot_de_passe_hash": "$2b$12$H3GJKXdE8auB8L6UZ0rhIe7cuwVzvWsew0ejqjiHmbDxlS5FQPBt2",
       "admin": true,
       "echecs_connexion": 0,
       "bloque_jusqu_a": null
@@ -26,7 +26,7 @@
       "telephone": "0611111111",
       "adresse": "3 rue des Lilas, Paris",
       "date_naissance": "2001-03-14",
-      "mot_de_passe_hash": "$2b$12$Clfkhev389CB1uPC9pzRr.sIbyTTmGlP9e9VO7bbAxGheuIcAFTt6",
+      "mot_de_passe_hash": "$2b$12$X4LJvK5O0vtPeBWoJYdnMuJE1QBjYWv1e68YNFjOc/qOzmpGEgPk2",
       "admin": false,
       "echecs_connexion": 0,
       "bloque_jusqu_a": null
@@ -39,7 +39,7 @@
       "telephone": "0622222222",
       "adresse": "8 rue Victor Hugo, Lyon",
       "date_naissance": "1999-07-02",
-      "mot_de_passe_hash": "$2b$12$Q6MEOSqoMsdF4W7FoT2CDuTSvhiKgxNzqy5B8ihE8SFU7kPOgMcom",
+      "mot_de_passe_hash": "$2b$12$7zxEkQDwDppZA/aYGKSffeNMlPX.8JgxDWs3pXsOA.54b6AVgaAee",
       "admin": false,
       "echecs_connexion": 0,
       "bloque_jusqu_a": null
@@ -52,7 +52,7 @@
       "telephone": "0633333333",
       "adresse": "21 avenue Foch, Lille",
       "date_naissance": "2000-11-25",
-      "mot_de_passe_hash": "$2b$12$Kr/dAgcouEskmdiS.CqSGuKx7qeM0gx9mvhXn9n0o.or5cqphJ5Jy",
+      "mot_de_passe_hash": "$2b$12$jTdbkcRrnseNgVgFtwuSnuninsAed0Vc0Ld0pFX3Dv6NPQEO6CEn6",
       "admin": false,
       "echecs_connexion": 0,
       "bloque_jusqu_a": null
@@ -65,7 +65,7 @@
       "telephone": "0644444444",
       "adresse": "5 quai Sud, Nantes",
       "date_naissance": "2002-01-09",
-      "mot_de_passe_hash": "$2b$12$MDZ/MY2yNRChbekTJiw.EeMvWdlX94t0fAhfgX/q6YPmtPKqJw/d6",
+      "mot_de_passe_hash": "$2b$12$p0QBMMPEKnWZnP4.jKJE5.25pcAPnz7wPLcI9RnJbzMwSFtQr81EC",
       "admin": false,
       "echecs_connexion": 0,
       "bloque_jusqu_a": null
@@ -78,20 +78,7 @@
       "telephone": "0655555555",
       "adresse": "12 cours Julien, Marseille",
       "date_naissance": "1998-05-30",
-      "mot_de_passe_hash": "$2b$12$C9EpHehEVjA.vz7lc382ZeihnLB6FJeePsv3W3QCVQ1HML9v5QutS",
-      "admin": false,
-      "echecs_connexion": 0,
-      "bloque_jusqu_a": null
-    },
-    {
-      "id": 7,
-      "nom": "ONDO MINTSA",
-      "prenom": "Pierre Thyrel",
-      "email": "pierrethyrel@gmail.com",
-      "telephone": "0758314307",
-      "adresse": "37 Avenue du géneral de Gaulle 93170 Bagnolet",
-      "date_naissance": "2007-01-22",
-      "mot_de_passe_hash": "$2b$12$AkWuE7q1oGCtK9lwabZF7.ljB8JfkT8L.d/4bFfPk8Q/rSCWFhaUC",
+      "mot_de_passe_hash": "$2b$12$BdzN6ynlfHoyddPAEr7JROhqIoRTadNXpRiiTmmzxYnnUUqBrBNg2",
       "admin": false,
       "echecs_connexion": 0,
       "bloque_jusqu_a": null
@@ -101,7 +88,7 @@
     {
       "id": 1,
       "proprietaire_id": 2,
-      "iban": "FR76-KPBK-0452-1313-28638943-209",
+      "iban": "FR76-KPBK-1324-2185-79742768-335",
       "type": "COURANT",
       "solde": "1335.50",
       "statut": "ACTIF",
@@ -110,7 +97,7 @@
     {
       "id": 2,
       "proprietaire_id": 2,
-      "iban": "FR76-KPBK-1606-7347-98000066-567",
+      "iban": "FR76-KPBK-4010-7377-32214872-147",
       "type": "LIVRET_A",
       "solde": "450.00",
       "statut": "ACTIF",
@@ -119,7 +106,7 @@
     {
       "id": 3,
       "proprietaire_id": 3,
-      "iban": "FR76-KPBK-0406-3448-55807063-151",
+      "iban": "FR76-KPBK-2314-6435-94082020-497",
       "type": "COURANT",
       "solde": "1540.00",
       "statut": "ACTIF",
@@ -128,7 +115,7 @@
     {
       "id": 4,
       "proprietaire_id": 3,
-      "iban": "FR76-KPBK-1957-7091-81873543-770",
+      "iban": "FR76-KPBK-4206-0169-78137242-385",
       "type": "PEL",
       "solde": "450.00",
       "statut": "ACTIF",
@@ -137,7 +124,7 @@
     {
       "id": 5,
       "proprietaire_id": 4,
-      "iban": "FR76-KPBK-6858-4077-69446540-961",
+      "iban": "FR76-KPBK-8761-3679-96224321-864",
       "type": "COURANT",
       "solde": "1790.00",
       "statut": "ACTIF",
@@ -146,7 +133,7 @@
     {
       "id": 6,
       "proprietaire_id": 4,
-      "iban": "FR76-KPBK-6222-6418-95459304-279",
+      "iban": "FR76-KPBK-8597-2122-52202393-135",
       "type": "LIVRET_A",
       "solde": "450.00",
       "statut": "ACTIF",
@@ -155,7 +142,7 @@
     {
       "id": 7,
       "proprietaire_id": 5,
-      "iban": "FR76-KPBK-5617-6352-72893094-878",
+      "iban": "FR76-KPBK-4629-6622-01700256-028",
       "type": "COURANT",
       "solde": "2040.00",
       "statut": "ACTIF",
@@ -164,7 +151,7 @@
     {
       "id": 8,
       "proprietaire_id": 5,
-      "iban": "FR76-KPBK-9534-4807-47826985-258",
+      "iban": "FR76-KPBK-6778-5220-89615691-817",
       "type": "PEL",
       "solde": "450.00",
       "statut": "ACTIF",
@@ -173,7 +160,7 @@
     {
       "id": 9,
       "proprietaire_id": 6,
-      "iban": "FR76-KPBK-2633-3513-02081688-681",
+      "iban": "FR76-KPBK-9461-4072-44131468-856",
       "type": "COURANT",
       "solde": "2244.50",
       "statut": "ACTIF",
@@ -182,38 +169,11 @@
     {
       "id": 10,
       "proprietaire_id": 6,
-      "iban": "FR76-KPBK-2151-9853-91598762-101",
+      "iban": "FR76-KPBK-0559-1585-26099377-627",
       "type": "LIVRET_A",
       "solde": "450.00",
       "statut": "ACTIF",
       "date_creation": "2026-10-04T00:47:00"
-    },
-    {
-      "id": 11,
-      "proprietaire_id": 7,
-      "iban": "FR76-KPBK-6190-2671-77737263-261",
-      "type": "COURANT",
-      "solde": "5000000.00",
-      "statut": "ACTIF",
-      "date_creation": "2026-12-10T20:29:56.071703"
-    },
-    {
-      "id": 12,
-      "proprietaire_id": 7,
-      "iban": "FR76-KPBK-0725-0447-83798465-948",
-      "type": "LIVRET_A",
-      "solde": "2000000000.00",
-      "statut": "ACTIF",
-      "date_creation": "2026-12-10T20:31:23.109608"
-    },
-    {
-      "id": 13,
-      "proprietaire_id": 7,
-      "iban": "FR76-KPBK-5583-2561-61038087-899",
-      "type": "PEL",
-      "solde": "19999999012.00",
-      "statut": "ACTIF",
-      "date_creation": "2026-12-11T10:29:07.711502"
     }
   ],
   "transactions": [
@@ -546,46 +506,6 @@
       "libelle": "Remboursement",
       "date": "2026-10-09T14:36:00",
       "reference_id": 32
-    },
-    {
-      "id": 34,
-      "compte_source_id": null,
-      "compte_destinataire_id": 11,
-      "type": "DEPOT",
-      "montant": "5000000.00",
-      "libelle": "Dépot d'ouverture",
-      "date": "2026-12-10T20:30:56.468269",
-      "reference_id": null
-    },
-    {
-      "id": 35,
-      "compte_source_id": null,
-      "compte_destinataire_id": 12,
-      "type": "DEPOT",
-      "montant": "2000000000.00",
-      "libelle": "virement  livret A",
-      "date": "2026-12-11T10:23:51.774937",
-      "reference_id": null
-    },
-    {
-      "id": 36,
-      "compte_source_id": null,
-      "compte_destinataire_id": 13,
-      "type": "DEPOT",
-      "montant": "20000000000.00",
-      "libelle": "",
-      "date": "2026-12-11T10:30:03.607207",
-      "reference_id": null
-    },
-    {
-      "id": 37,
-      "compte_source_id": 13,
-      "compte_destinataire_id": null,
-      "type": "RETRAIT",
-      "montant": "988.00",
-      "libelle": "",
-      "date": "2026-12-11T10:30:49.608024",
-      "reference_id": null
     }
   ]
 }

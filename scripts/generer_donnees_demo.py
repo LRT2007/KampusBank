@@ -1,10 +1,11 @@
 """Génère le jeu de démonstration : 1 admin, 5 clients, 10 comptes, 30+ transactions.
 
 Usage : python scripts/generer_donnees_demo.py [--sql]
-Attention : le fichier de données JSON existant est remplacé.
+Remplace data/demo.json, sans toucher aux données de travail (data/kampusbank.json).
 """
 
 import sys
+from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -90,7 +91,10 @@ def exporter_sql(config: Configuration, destination: Path) -> None:
 
 
 if __name__ == "__main__":
-    configuration = charger_configuration(RACINE / "kampusbank.toml")
+    configuration = replace(
+        charger_configuration(RACINE / "kampusbank.toml"),
+        fichier_donnees=RACINE / "data" / "demo.json",
+    )
     generer(configuration)
     if "--sql" in sys.argv:
         exporter_sql(configuration, RACINE / "sql" / "donnees_demo.sql")

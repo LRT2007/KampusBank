@@ -3,12 +3,13 @@
 import re
 from dataclasses import dataclass
 from datetime import date
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 
 from kampusbank.domaine.exceptions import ValidationError
 
 _EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
 _TELEPHONE = re.compile(r"[0-9]{10}")
+_MONTANT = re.compile(r"([0-9]+|[0-9]{1,3}( [0-9]{3})+)([.,][0-9]+)?")
 _CENTIME = Decimal("0.01")
 _MONTANT_TECHNIQUE_MAX = Decimal("999999999999.99")
 
@@ -76,13 +77,22 @@ def valider_mot_de_passe(mot_de_passe: str) -> str:
     return mot_de_passe
 
 
+def _lire_montant(texte: str) -> Decimal:
+    """Lit un montant saisi : « 1500 », « 1 500,50 » ou « 1500.50 »."""
+    # split() reconnaît aussi les espaces insécables.
+    texte = " ".join(texte.split())
+    if not _MONTANT.fullmatch(texte):
+        raise ValidationError("Le montant doit être un nombre positif, par exemple 1 500,50.")
+    entiers, _, decimales = texte.replace(" ", "").replace(",", ".").partition(".")
+    if len(decimales) > 2:
+        # « 1.000 » est refusé plutôt que compris comme 1 €.
+        raise ValidationError("Le montant ne peut pas avoir plus de 2 décimales.")
+    return Decimal(f"{entiers}.{decimales or '00'}")
+
+
 def valider_montant(montant: str | Decimal) -> Decimal:
     """RG17 : nombre positif avec 2 décimales au maximum."""
-    texte = str(montant).strip().replace(",", ".")
-    try:
-        valeur = Decimal(texte)
-    except InvalidOperation:
-        raise ValidationError("Le montant doit être un nombre.") from None
+    valeur = _lire_montant(montant) if isinstance(montant, str) else montant
     if not valeur.is_finite() or valeur <= 0 or valeur > _MONTANT_TECHNIQUE_MAX:
         raise ValidationError("Le montant doit être un nombre positif raisonnable.")
     if valeur != valeur.quantize(_CENTIME):

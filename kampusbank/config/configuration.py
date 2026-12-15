@@ -27,6 +27,7 @@ class Configuration:
 
     type_persistance: str
     fichier_donnees: Path
+    donnees_initiales: Path | None
     mysql: ConfigMySQL | None
     max_echecs: int
     duree_blocage: timedelta
@@ -39,6 +40,7 @@ class Configuration:
 def charger_configuration(chemin: Path) -> Configuration:
     """Lit et vérifie le fichier de configuration."""
     try:
+        dossier = chemin.resolve().parent
         with chemin.open("rb") as fichier:
             d = tomllib.load(fichier)
         persistance, securite, operations = d["persistance"], d["securite"], d["operations"]
@@ -46,7 +48,11 @@ def charger_configuration(chemin: Path) -> Configuration:
         mot_de_passe = admin.pop("mot_de_passe")
         return Configuration(
             type_persistance=persistance["type"],
-            fichier_donnees=chemin.resolve().parent / persistance["fichier"],
+            fichier_donnees=dossier / persistance["fichier"],
+            donnees_initiales=(
+                dossier / persistance["donnees_initiales"]
+                if persistance.get("donnees_initiales") else None
+            ),
             mysql=ConfigMySQL(**d["mysql"]) if "mysql" in d else None,
             max_echecs=int(securite["max_echecs"]),
             duree_blocage=timedelta(minutes=securite["duree_blocage_minutes"]),

@@ -2,13 +2,16 @@
 
 import tkinter as tk
 from collections.abc import Callable
+from decimal import Decimal
 
 from kampusbank.config.assemblage import Services
 from kampusbank.domaine.exceptions import ValidationError
+from kampusbank.domaine.montants import euros
 from kampusbank.domaine.transaction import TypeTransaction
-from kampusbank.domaine.validation import SaisiePersonnelle
 from kampusbank.ihm.controleurs.base import (
-    euros,
+    LIBELLES_STATUTS,
+    LIBELLES_TYPES,
+    enregistrer_profil,
     ligne_compte,
     lignes_historique,
     proteger,
@@ -37,7 +40,7 @@ class ControleurClient:
         self.vue = VueClient(parent, actions)
         self.vue.type_compte.definir(services.comptes.types_disponibles())
         self.vue.filtre_type.definir(
-            {"": "Tous les types", **{t.name: t.value for t in TypeTransaction}}
+            {"": "Tous les types", **{t.name: LIBELLES_TYPES[t] for t in TypeTransaction}}
         )
         self.rafraichir()
 
@@ -53,8 +56,14 @@ class ControleurClient:
         comptes = self._services.comptes.mes_comptes()
         self.vue.titre.configure(text=f"Bonjour {user.nom_complet}")
         self.vue.informations.configure(
-            text=f"{user.nom_complet}\n{user.email}  •  {user.telephone}\n{user.adresse}\n"
-            f"Né(e) le {user.date_naissance:%d/%m/%Y}"
+            text=f"{user.email}   •   {user.telephone}\n"
+            f"{user.adresse}   •   Né(e) le {user.date_naissance:%d/%m/%Y}"
+        )
+        operations = self._services.operations.historique()
+        self.vue.indicateurs.definir(
+            euros(sum((c.solde for c in comptes), Decimal(0))),
+            str(len(comptes)),
+            f"{operations[0].date:%d/%m/%Y}" if operations else "Aucune",
         )
         lignes = [(c.id, ligne_compte(c)) for c in comptes]
         self.vue.resume.remplir(lignes)
@@ -62,15 +71,25 @@ class ControleurClient:
         choix = {str(c.id): f"{c.libelle_type} — {c.iban} ({euros(c.solde)})" for c in comptes}
         self.vue.source.definir(choix)
         self.vue.destinataire.definir(choix)
-        self.vue.filtre_compte.definir({"": "Tous mes comptes", **choix})
+        clotures = {
+            str(c.id): f"{c.libelle_type} — {c.iban} (clôturé)"
+            for c in self._services.comptes.mes_comptes_et_clotures() if c.est_cloture
+        }
+        self.vue.filtre_compte.definir({"": "Tous mes comptes", **choix, **clotures})
         self.vue.profil.remplir(valeurs_personnelles(user))
-        self._filtrer()
+        try:
+            self._filtrer()
+        except ValidationError:
+            # Une période mal saisie ne doit pas faire croire que l'opération a échoué.
+            self.vue.periode.vider()
+            self._filtrer()
 
     def _detail(self) -> None:
         compte = self._services.comptes.mon_compte(_identifiant(self.vue.comptes.selection()))
         self.vue.afficher_info(
             f"{compte.libelle_type}\nIBAN : {compte.iban}\nSolde : {euros(compte.solde)}\n"
-            f"Statut : {compte.statut.value}\nCréé le {compte.date_creation:%d/%m/%Y à %H:%M}"
+            f"Statut : {LIBELLES_STATUTS[compte.statut]}\n"
+            f"Créé le {compte.date_creation:%d/%m/%Y à %H:%M}"
         )
 
     def _ouvrir(self) -> None:
@@ -80,12 +99,13 @@ class ControleurClient:
 
     def _supprimer(self) -> None:
         compte_id = _identifiant(self.vue.comptes.selection())
-        if self.vue.confirmer("Supprimer ce compte ?"):
+        if self.vue.confirmer("Supprimer ce compte ? Son historique restera consultable."):
             self._services.comptes.supprimer(compte_id)
             self.rafraichir()
 
     def _terminer(self, message: str) -> None:
         self.vue.saisie.vider()
+        self.vue.beneficiaire.vider()
         self.rafraichir()
         self.vue.afficher_info(message)
 
@@ -116,7 +136,10 @@ class ControleurClient:
     def _virer_iban(self) -> None:
         s = self.vue.saisie.valeurs()
         self._services.operations.virer_par_iban(
-            _identifiant(self.vue.source.cle()), s["iban"], s["montant"], s["libelle"]
+            _identifiant(self.vue.source.cle()),
+            self.vue.beneficiaire.valeurs()["iban"],
+            s["montant"],
+            s["libelle"],
         )
         self._terminer("Virement effectué.")
 
@@ -130,12 +153,10 @@ class ControleurClient:
             periode["debut"],
             periode["fin"],
         )
-        ibans = {c.id: c.iban for c in self._services.comptes.mes_comptes()}
+        ibans = {c.id: c.iban for c in self._services.comptes.mes_comptes_et_clotures()}
         self.vue.historique.remplir(lignes_historique(transactions, ibans))
 
     def _profil(self) -> None:
-        valeurs = self.vue.profil.valeurs()
-        mot_de_passe = valeurs.pop("mot_de_passe")
-        self._services.utilisateurs.modifier_profil(SaisiePersonnelle(**valeurs), mot_de_passe)
+        enregistrer_profil(self.vue.profil, self._services.utilisateurs)
         self.rafraichir()
         self.vue.afficher_info("Profil mis à jour.")

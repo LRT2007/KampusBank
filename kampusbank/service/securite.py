@@ -34,11 +34,11 @@ class Session:
         self._user_id: int | None = None
 
     def ouvrir(self, user: User) -> None:
-        """Ouvre une session ou un compte."""
+        """Ouvre la session de l'utilisateur."""
         self._user_id = user.id
 
     def fermer(self) -> None:
-        """Ferme la session ou la connexion."""
+        """Ferme la session."""
         self._user_id = None
 
     def utilisateur(self) -> User:

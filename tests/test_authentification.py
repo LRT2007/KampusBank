@@ -89,5 +89,28 @@ def test_rg16_mot_de_passe(services: Services, mot_de_passe: str) -> None:
 
 
 def test_modification_du_profil(client: Services) -> None:
-    client.utilisateurs.modifier_profil(saisie("nouveau@exemple.fr", "Durand"), "Nouveau123")
+    client.utilisateurs.modifier_profil(saisie("nouveau@exemple.fr", "Durand"), "Nouveau123", MDP)
     assert client.utilisateurs.connecter("nouveau@exemple.fr", "Nouveau123").nom == "Durand"
+
+
+@pytest.mark.parametrize("actuel", ["", "Faux12345"])
+def test_changer_de_mot_de_passe_exige_l_actuel(client: Services, actuel: str) -> None:
+    with pytest.raises(AuthentificationError):
+        client.utilisateurs.modifier_profil(saisie(nom="Durand"), "Nouveau123", actuel)
+    assert client.utilisateurs.profil().nom == "Martin"  # rien n'est modifié
+    client.utilisateurs.connecter("alice@exemple.fr", MDP)
+
+
+def test_modifier_le_profil_sans_changer_de_mot_de_passe(client: Services) -> None:
+    client.utilisateurs.modifier_profil(saisie(nom="Durand"))
+    assert client.utilisateurs.connecter("alice@exemple.fr", MDP).nom == "Durand"
+
+
+def test_admin_change_son_mot_de_passe(services: Services, config: Configuration) -> None:
+    connecter_admin(services, config)
+    services.utilisateurs.modifier_profil(
+        config.admin, "NouvelAdmin1", config.admin_mot_de_passe
+    )
+    with pytest.raises(AuthentificationError):
+        connecter_admin(services, config)
+    assert services.utilisateurs.connecter(config.admin.email, "NouvelAdmin1").admin

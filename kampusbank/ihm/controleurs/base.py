@@ -2,11 +2,27 @@
 
 from collections.abc import Callable
 
-from kampusbank.domaine.compte import CompteBancaire
+from kampusbank.domaine.compte import CompteBancaire, StatutCompte
 from kampusbank.domaine.exceptions import KampusBankError
-from kampusbank.domaine.transaction import Transaction
+from kampusbank.domaine.montants import euros
+from kampusbank.domaine.transaction import Transaction, TypeTransaction
 from kampusbank.domaine.user import User
-from kampusbank.ihm.vues.composants import Vue
+from kampusbank.domaine.validation import SaisiePersonnelle
+from kampusbank.ihm.vues.composants import Formulaire, Vue
+from kampusbank.service.utilisateurs import UtilisateurService
+
+LIBELLES_TYPES = {
+    TypeTransaction.DEPOT: "Dépôt",
+    TypeTransaction.RETRAIT: "Retrait",
+    TypeTransaction.VIREMENT_EMIS: "Virement émis",
+    TypeTransaction.VIREMENT_RECU: "Virement reçu",
+    TypeTransaction.ANNULATION: "Annulation",
+}
+LIBELLES_STATUTS = {
+    StatutCompte.ACTIF: "Actif",
+    StatutCompte.BLOQUE: "Bloqué",
+    StatutCompte.CLOTURE: "Clôturé",
+}
 
 
 def proteger(vue: Vue, action: Callable[[], None]) -> bool:
@@ -17,11 +33,6 @@ def proteger(vue: Vue, action: Callable[[], None]) -> bool:
         vue.afficher_erreur(str(erreur))
         return False
     return True
-
-
-def euros(montant: object) -> str:
-    """Formate un montant."""
-    return f"{montant} €"
 
 
 def valeurs_personnelles(user: User) -> dict[str, str]:
@@ -36,13 +47,20 @@ def valeurs_personnelles(user: User) -> dict[str, str]:
     }
 
 
+def enregistrer_profil(formulaire: Formulaire, utilisateurs: UtilisateurService) -> None:
+    """Enregistre le formulaire de profil de l'utilisateur connecté."""
+    valeurs = formulaire.valeurs()
+    actuel, nouveau = valeurs.pop("mot_de_passe_actuel"), valeurs.pop("mot_de_passe")
+    utilisateurs.modifier_profil(SaisiePersonnelle(**valeurs), nouveau, actuel)
+
+
 def ligne_compte(compte: CompteBancaire) -> tuple[str, ...]:
     """Colonnes d'un compte."""
     return (
         compte.libelle_type,
         compte.iban,
         euros(compte.solde),
-        compte.statut.value,
+        LIBELLES_STATUTS[compte.statut],
         f"{compte.date_creation:%d/%m/%Y}",
     )
 
@@ -61,11 +79,11 @@ def lignes_historique(
             t.id,
             (
                 f"{t.date:%d/%m/%Y %H:%M}",
-                t.type.value,
+                LIBELLES_TYPES[t.type],
                 euros(t.montant),
+                t.libelle,
                 nom(t.compte_source_id),
                 nom(t.compte_destinataire_id),
-                t.libelle,
             ),
         )
         for t in transactions

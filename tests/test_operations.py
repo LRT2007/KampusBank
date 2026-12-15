@@ -11,6 +11,7 @@ from kampusbank.config.configuration import Configuration
 from kampusbank.domaine.compte import CompteBancaire
 from kampusbank.domaine.exceptions import (
     CompteBloqueError,
+    CompteClotureError,
     IntrouvableError,
     MontantHorsLimitesError,
     SoldeInsuffisantError,
@@ -139,7 +140,8 @@ def test_rg12_historique_et_filtres(client: Services, compte: CompteBancaire) ->
         client.operations.historique(debut="12/01/2026", fin="01/01/2026")
 
 
-@pytest.mark.parametrize("montant", ["-5", "0", "1.234", "abc", "NaN", "Infinity", "1e30"])
+@pytest.mark.parametrize("montant", ["-5", "0", "1.234", "abc", "NaN", "Infinity", "1e30",
+                                     "1e2", "1_000", "１０", "1.000", "10 00", "1.000,50", ""])
 def test_rg17_montants(client: Services, compte: CompteBancaire, montant: str) -> None:
     with pytest.raises(ValidationError):
         client.operations.deposer(compte.id, montant)
@@ -150,3 +152,42 @@ def test_encapsulation_du_solde(compte: CompteBancaire) -> None:
         compte.solde = Decimal("1")  # type: ignore[misc]
     with pytest.raises(SoldeInsuffisantError):
         compte.debiter(Decimal("3000"))
+
+
+@pytest.mark.parametrize("montant", ["1500,50", "1500.50", "1 500,50", "1\u00a0500,50", " 1500,5 "])
+def test_rg17_formats_acceptes(client: Services, compte: CompteBancaire, montant: str) -> None:
+    client.operations.deposer(compte.id, montant)
+    assert solde(client, compte.id) == Decimal("3500.50")
+
+
+def test_rg6_historique_conserve_apres_suppression(
+    client: Services, compte: CompteBancaire, config: Configuration
+) -> None:
+    ferme = client.comptes.ouvrir("PEL")
+    client.operations.deposer(ferme.id, "5")
+    client.operations.retirer(ferme.id, "5")
+    client.comptes.supprimer(ferme.id)
+    assert len(client.operations.historique(ferme.id)) == 2
+    assert len(client.operations.historique()) == 3
+    with pytest.raises(CompteClotureError):
+        client.operations.deposer(ferme.id, "5")
+    with pytest.raises(IntrouvableError):
+        client.operations.virer_par_iban(compte.id, ferme.iban, "5")
+    connecter_admin(client, config)
+    assert len(client.administration.historique_compte(ferme.id)) == 2
+    assert client.administration.statistiques().nombre_comptes == 1
+    for action in (client.administration.debloquer, client.administration.bloquer,
+                   client.administration.annuler_derniere_operation):
+        with pytest.raises(CompteClotureError):
+            action(ferme.id)
+
+
+def test_rg7_client_ne_supprime_pas_un_compte_bloque(
+    client: Services, config: Configuration
+) -> None:
+    vide = client.comptes.ouvrir("PEL")
+    connecter_admin(client, config)
+    client.administration.bloquer(vide.id)
+    client.utilisateurs.connecter("alice@exemple.fr", MDP)
+    with pytest.raises(CompteBloqueError):
+        client.comptes.supprimer(vide.id)

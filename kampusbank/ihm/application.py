@@ -8,19 +8,32 @@ from kampusbank.ihm.controleurs.admin import ControleurAdmin
 from kampusbank.ihm.controleurs.base import proteger
 from kampusbank.ihm.controleurs.client import ControleurClient
 from kampusbank.ihm.vues.accueil import VueConnexion, VueInscription
-from kampusbank.ihm.vues.composants import FOND, Vue, appliquer_style
+from kampusbank.ihm.vues.composants import Vue
+from kampusbank.ihm.vues.style import (
+    BLANC,
+    BLEU,
+    FOND,
+    Theme,
+    activer_nettete,
+    echelle,
+    logo,
+)
 
 
 class Application(tk.Tk):
     """Contrôleur de navigation (connexion, inscription, espaces)."""
 
     def __init__(self, services: Services) -> None:
+        activer_nettete()
         super().__init__()
         self.title("KampusBank")
-        self.geometry("1050x680")
-        self.minsize(900, 600)
+        zoom = echelle(self)
+        self.geometry(f"{round(1230 * zoom)}x{round(690 * zoom)}")
+        self.minsize(round(1080 * zoom), round(640 * zoom))
         self.configure(background=FOND)
-        appliquer_style(self)
+        self._theme = Theme(self)
+        self._icone = logo(self, 64, BLEU, BLANC)
+        self.iconphoto(True, self._icone)
         self._services = services
         self.vue: Vue | None = None
         self.afficher_connexion()

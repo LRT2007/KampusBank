@@ -13,6 +13,7 @@ dependencies = ["bcrypt>=4.0"]
 [project.optional-dependencies]
 mysql = ["PyMySQL>=1.1"]
 dev = ["pytest>=8", "mypy>=1.10", "ruff>=0.5", "PyMySQL>=1.1", "types-PyMySQL"]
+exe = ["pyinstaller>=6"]
 
 [project.scripts]
 kampusbank = "kampusbank.__main__:main"

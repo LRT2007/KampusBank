@@ -6,10 +6,12 @@ from collections.abc import Callable
 from kampusbank.config.assemblage import Services
 from kampusbank.domaine.compte import CompteBancaire
 from kampusbank.domaine.exceptions import ValidationError
+from kampusbank.domaine.montants import euros
 from kampusbank.domaine.user import User
 from kampusbank.domaine.validation import SaisiePersonnelle
 from kampusbank.ihm.controleurs.base import (
-    euros,
+    LIBELLES_STATUTS,
+    enregistrer_profil,
     lignes_historique,
     proteger,
     valeurs_personnelles,
@@ -30,15 +32,25 @@ class ControleurAdmin:
         self, parent: tk.Misc, services: Services, deconnecter: Callable[[], None]
     ) -> None:
         self._admin = services.administration
+        self._utilisateurs = services.utilisateurs
         self._client_filtre: int | None = None
         actions: dict[str, Callable[[], None]] = {"deconnexion": deconnecter}
         for nom in ("rechercher", "tous_clients", "detail_client", "comptes_client",
                     "modifier_client", "supprimer_client", "tous_comptes", "bloquer",
-                    "debloquer", "historique", "annuler"):
+                    "debloquer", "historique", "annuler", "profil"):
             actions[nom] = self._action(getattr(self, f"_{nom}"))
         self.vue = VueAdmin(parent, actions)
         self._tous_clients()
         self._rafraichir_comptes()
+        self._remplir_profil()
+
+    def _remplir_profil(self) -> None:
+        self.vue.profil.remplir(valeurs_personnelles(self._utilisateurs.profil()))
+
+    def _profil(self) -> None:
+        enregistrer_profil(self.vue.profil, self._utilisateurs)
+        self._remplir_profil()
+        self.vue.afficher_info("Profil mis à jour.")
 
     def _action(self, methode: Callable[[], None]) -> Callable[[], None]:
         def executer() -> None:
@@ -69,16 +81,14 @@ class ControleurAdmin:
                 (
                     c.id,
                     (noms.get(c.proprietaire_id, "?"), c.libelle_type, c.iban,
-                     euros(c.solde), c.statut.value),
+                     euros(c.solde), LIBELLES_STATUTS[c.statut]),
                 )
                 for c in comptes
             ]
         )
         s = self._admin.statistiques()
-        self.vue.statistiques.configure(
-            text=f"Nombre de clients : {s.nombre_clients}\n"
-            f"Nombre de comptes : {s.nombre_comptes}\n"
-            f"Somme totale des dépôts : {euros(s.total_depots)}"
+        self.vue.statistiques.definir(
+            str(s.nombre_clients), str(s.nombre_comptes), euros(s.total_depots)
         )
 
     def _rechercher(self) -> None:
@@ -91,7 +101,7 @@ class ControleurAdmin:
     def _detail_client(self) -> None:
         user = self._admin.client(self._client_choisi())
         comptes = "\n".join(
-            f"• {c.libelle_type} {c.iban} : {euros(c.solde)} ({c.statut.value})"
+            f"• {c.libelle_type} {c.iban} : {euros(c.solde)} ({LIBELLES_STATUTS[c.statut]})"
             for c in self._admin.comptes_du_client(user.id)
         )
         v = valeurs_personnelles(user)

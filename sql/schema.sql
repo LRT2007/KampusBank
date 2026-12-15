@@ -24,7 +24,7 @@ CREATE TABLE comptes_bancaires (
     iban            VARCHAR(40)   NOT NULL UNIQUE,
     type            VARCHAR(20)   NOT NULL,
     solde           DECIMAL(15,2) NOT NULL DEFAULT 0.00 CHECK (solde >= 0),
-    statut          ENUM('ACTIF','BLOQUE') NOT NULL DEFAULT 'ACTIF',
+    statut          ENUM('ACTIF','BLOQUE','CLOTURE') NOT NULL DEFAULT 'ACTIF',
     date_creation   DATETIME(6)   NOT NULL,
     FOREIGN KEY (proprietaire_id) REFERENCES users(id)
 );

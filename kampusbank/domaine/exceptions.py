@@ -37,6 +37,10 @@ class CompteBloqueError(KampusBankError):
     """Le compte bancaire est bloqué (RG7)."""
 
 
+class CompteClotureError(KampusBankError):
+    """Le compte bancaire est clôturé : seul son historique reste consultable (RG6)."""
+
+
 class SoldeInsuffisantError(KampusBankError):
     """Le solde ne permet pas l'opération (RG9, RG10)."""
 

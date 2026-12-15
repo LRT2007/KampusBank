@@ -2,11 +2,12 @@
 
 import json
 import os
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from copy import copy
 from datetime import date, datetime
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +16,8 @@ from kampusbank.domaine.exceptions import PersistanceError
 from kampusbank.domaine.transaction import Transaction, TypeTransaction
 from kampusbank.domaine.user import User
 from kampusbank.persistance.depot import Depot
+
+_ATTENTES = (0.02, 0.05, 0.1, 0.2, 0.4)  # secondes entre deux essais d'écriture
 
 
 class DepotJSON(Depot):
@@ -108,7 +111,7 @@ class DepotJSON(Depot):
                 self._comptes[d["id"]] = _lire_compte(d)
             for d in contenu["transactions"]:
                 self._transactions[d["id"]] = _lire_transaction(d)
-        except (OSError, ValueError, KeyError, TypeError) as erreur:
+        except (OSError, ValueError, KeyError, TypeError, InvalidOperation) as erreur:
             raise PersistanceError(f"Fichier de données illisible : {self._fichier}") from erreur
 
     def _ecrire(self) -> None:
@@ -125,9 +128,20 @@ class DepotJSON(Depot):
                 json.dumps(contenu, ensure_ascii=False, indent=2), encoding="utf-8"
             )
             # Remplacement atomique : le fichier n'est jamais à moitié écrit.
-            os.replace(temporaire, self._fichier)
+            _remplacer(temporaire, self._fichier)
         except OSError as erreur:
             raise PersistanceError(f"Impossible d'enregistrer : {self._fichier}") from erreur
+
+
+def _remplacer(source: Path, cible: Path) -> None:
+    """Remplace la cible ; réessaie si Windows la verrouille un instant (antivirus)."""
+    for attente in _ATTENTES:
+        try:
+            os.replace(source, cible)
+            return
+        except PermissionError:
+            time.sleep(attente)
+    os.replace(source, cible)
 
 
 def _ecrire_user(u: User) -> dict[str, Any]:

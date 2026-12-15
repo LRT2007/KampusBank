@@ -3,6 +3,7 @@
 [persistance]
 type = "json"                      # "json" ou "mysql"
 fichier = "data/kampusbank.json"   # relatif à ce fichier de configuration
+donnees_initiales = "data/demo.json"   # copié au premier lancement ("" pour partir de zéro)
 
 [mysql]
 hote = "localhost"

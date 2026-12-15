@@ -22,4 +22,7 @@ deux rôles.
 - **sequences** (<u>nom</u>, valeur) : table technique des identifiants
 
 `compte_source_id` et `compte_destinataire_id` sont des références logiques, sans contrainte
-`FOREIGN KEY`, afin de conserver l'historique après la suppression d'un compte vide.
+`FOREIGN KEY`, afin de conserver l'historique lorsqu'un client et ses comptes vides sont supprimés.
+
+Le statut d'un compte est `ACTIF`, `BLOQUE` ou `CLOTURE`. Un compte supprimé par son propriétaire
+reste dans la table avec le statut `CLOTURE`, pour que son historique reste consultable.

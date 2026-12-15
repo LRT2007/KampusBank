@@ -27,9 +27,16 @@ Pour un retrait, les couches collaborent ainsi :
 5. Le service enregistre le compte et la transaction dans une même unité de travail.
 6. Le contrôleur rafraîchit l'écran. En cas d'erreur métier, il affiche le message.
 
-## 1.2 Diagramme de classes
+## 1.2 Diagrammes UML
 
-*Insérer ici le diagramme de classes UML du groupe.*
+Les diagrammes sont regroupés à la fin du dossier (partie 5) :
+
+- **Cas d'utilisation** (figure 1) : ce que chaque acteur peut faire. Les bulles bleues sont lancées
+  par un acteur ; les rouges en dépendent (`<<include>>` : toujours, `<<extend>>` : si besoin).
+- **Classes** (figures 2 et 3) : le détail du domaine, puis la façon dont les couches s'appuient les
+  unes sur les autres.
+- **Séquence** (figures 4 à 6) : les trois scénarios les plus délicats, c'est-à-dire la connexion avec
+  blocage, le virement atomique et l'annulation.
 
 # 2. Exigences de conception
 
@@ -87,6 +94,9 @@ placerait en redéfinissant `crediter` ou `debiter` dans la sous-classe.
 Les attributs de `CompteBancaire` (`_solde`, `_statut`, `_iban`, etc.) sont préfixés par `_` et
 exposés par des propriétés sans mutateur. Écrire `compte.solde = 100` lève `AttributeError`.
 
+Un compte supprimé par son propriétaire passe au statut `CLOTURE` avec la méthode `cloturer`, qui
+vérifie qu'il est actif et vide. Aucune méthode ne permet de le rouvrir.
+
 Le solde ne change que par `crediter` et `debiter`. Les deux vérifient le statut du compte et la
 validité du montant ; `debiter` refuse en plus tout montant supérieur au solde. Le constructeur
 refuse un solde négatif. En base, une contrainte `CHECK (solde >= 0)` ajoute une protection.
@@ -105,6 +115,7 @@ Fichier : `domaine/exceptions.py`. Toutes les erreurs dérivent de `KampusBankEr
 | `AccesRefuseError` | RG2 |
 | `SuppressionImpossibleError` | RG6 |
 | `CompteBloqueError` | RG7 |
+| `CompteClotureError` | opération sur un compte clôturé (RG6) |
 | `SoldeInsuffisantError` | RG9, RG10 |
 | `MontantHorsLimitesError` | RG8 à RG10 |
 | `VirementInvalideError` | virement vers le même compte |
@@ -125,6 +136,9 @@ appellent toutes `valider_donnees_personnelles`. Les opérations appellent `vali
 vues transmettent du texte brut, regroupé dans `SaisiePersonnelle` ; la validation renvoie des
 données typées (`DonneesPersonnelles`, `Decimal`, `date`).
 
+Un montant saisi est comparé à un format strict : « 1 500,50 » est accepté, mais « 1e2 » ou
+« 1.000 » sont refusés, car leur lecture serait ambiguë.
+
 L'unicité de l'email demande un accès aux données : elle est écrite une seule fois dans la
 fonction de service `verifier_email_libre`. Les montants utilisent exclusivement
 `decimal.Decimal`, et sont enregistrés sous forme de chaînes en JSON pour rester exacts.
@@ -142,7 +156,8 @@ dans la même unité de travail.
 
 - `DepotJSON` copie ses dictionnaires à l'entrée du bloc et les restaure en cas d'exception. Le
   fichier n'est écrit qu'à la fin, dans un fichier temporaire qui remplace ensuite l'ancien
-  (`os.replace`) : il n'est jamais à moitié écrit.
+  (`os.replace`) : il n'est jamais à moitié écrit. Si Windows verrouille le fichier un instant
+  (antivirus, indexation), le remplacement est réessayé.
 - `DepotMySQL` utilise `START TRANSACTION`, `commit` et `rollback`.
 
 Les dépôts renvoient des **copies** des objets. Une modification qui échoue en cours de route ne
@@ -154,12 +169,15 @@ selon la configuration.
 ## EC7 — Configuration externalisée
 
 `kampusbank.toml` est lu avec `tomllib` par `config/configuration.py`. Il contient le type de
-persistance, le fichier de données, les paramètres MySQL, les seuils de la RG3, le coût bcrypt,
+persistance, le fichier de données et son contenu initial, les paramètres MySQL, les seuils de la RG3, le coût bcrypt,
 les montants limites des RG8 à RG10 et l'administrateur initial.
 
 L'administrateur n'est créé que si aucun n'existe, et son mot de passe est haché avant
-enregistrement. Le mot de passe présent dans le fichier convient à une démonstration ; dans une
-application réelle, il devrait être changé au premier lancement.
+enregistrement. Le mot de passe présent dans le fichier convient à une démonstration ;
+l'administrateur peut le changer dans la page « Mon profil ».
+
+Au premier lancement, `data/demo.json` est copié vers `data/kampusbank.json`. Seul le premier est
+suivi par Git : les données saisies par de vrais utilisateurs ne sont donc pas publiées.
 
 ## EC8 — Interface séparée du métier (MVC)
 
@@ -170,11 +188,14 @@ application réelle, il devrait être changé au premier lancement.
   résultat.
 
 `ihm/application.py` gère la navigation entre connexion, inscription et espaces. Les composants
-`Formulaire`, `Tableau` et `Liste` évitent de répéter le code graphique.
+`Menu`, `Formulaire`, `Tableau` et `Liste` évitent de répéter le code graphique. Les couleurs, les
+polices et les coins arrondis sont définis à un seul endroit : la classe `Theme` de
+`ihm/vues/style.py`.
 
 Masquer un écran ne suffit pas à protéger une fonction : le contrôle d'accès (RG2) est fait dans
 les services par `Session.exiger_client` et `Session.exiger_admin`. Un client ne peut agir que
-sur ses propres comptes (`CompteService.mon_compte`).
+sur ses propres comptes (`CompteService.mon_compte`). Changer de mot de passe exige le mot de passe
+actuel.
 
 ## EC9 — Tests automatisés
 
@@ -183,6 +204,7 @@ sur ses propres comptes (`CompteService.mon_compte`).
 | `tests/test_authentification.py` | RG1 à RG3, RG14 à RG16, profil |
 | `tests/test_operations.py` | RG4 à RG12, RG17, encapsulation |
 | `tests/test_administration.py` | RG13, recherche, persistance, configuration, couches |
+| `tests/test_ihm.py` | parcours dans la vraie interface : connexion, dépôt, profil |
 
 Chaque test utilise son propre dossier `tmp_path` : le vrai fichier de données n'est jamais
 touché et les tests sont indépendants. L'horloge est simulée et le coût bcrypt réduit pour une
@@ -190,6 +212,8 @@ exécution rapide. Les noms des tests reprennent le numéro de la règle vérifi
 
 Le test d'atomicité provoque volontairement une panne entre les deux écritures d'un virement,
 puis vérifie que les soldes et l'historique n'ont pas changé.
+
+`DepotMySQL` n'est pas couvert par les tests automatisés : il demande un serveur MySQL.
 
 ## EC10 — Lisibilité
 
@@ -208,7 +232,9 @@ Le cahier des charges laisse certains points ouverts. Voici les décisions prise
 | Champ `reference_id` | Ajouté à `Transaction` pour relier les deux lignes d'un virement et l'annulation à son origine. |
 | Champs ajoutés à `User` | `echecs_connexion` et `bloque_jusqu_a`, nécessaires à la RG3. |
 | Suppression d'un client | Autorisée seulement si tous ses comptes sont à 0,00 € (cohérent avec la RG6). |
-| Compte supprimé | Son historique est conservé. |
+| Compte supprimé | Il est clôturé. Son historique reste consultable par le client et l'administrateur. |
+| Compte bloqué | Son propriétaire ne peut pas le supprimer, même vide. |
+| Nombre de comptes | Les comptes clôturés sont exclus. |
 | Total des dépôts | Les dépôts annulés sont exclus. |
 | Critères de recherche | Combinés par un ET logique, recherche partielle. |
 
@@ -220,3 +246,20 @@ Le cahier des charges laisse certains points ouverts. Voici les décisions prise
   par des requêtes ciblées pour une grande base.
 - Évolutions envisageables : export des relevés, plafonds par type de compte, changement
   obligatoire du mot de passe administrateur.
+
+# 5. Diagrammes UML
+
+Dans les diagrammes de séquence, la réservation des identifiants (`prochain_id`) n'est pas
+représentée.
+
+![Diagramme de cas d'utilisation](diagrammes/cas_utilisation.png)
+
+![Diagramme de classes du domaine](diagrammes/classes_domaine.png)
+
+![Diagramme de classes de l'architecture](diagrammes/classes_architecture.png)
+
+![Diagramme de séquence : se connecter](diagrammes/sequence_connexion.png)
+
+![Diagramme de séquence : virer vers un IBAN](diagrammes/sequence_virement.png)
+
+![Diagramme de séquence : annuler la dernière opération](diagrammes/sequence_annulation.png)
