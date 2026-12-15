@@ -4,7 +4,7 @@ import time
 import tkinter as tk
 from collections.abc import Iterator
 from decimal import Decimal
-from tkinter import messagebox, ttk
+from tkinter import ttk
 
 import pytest
 from conftest import MDP
@@ -14,21 +14,23 @@ from kampusbank.config.configuration import Configuration
 from kampusbank.domaine.compte import CompteBancaire
 from kampusbank.domaine.montants import euros
 from kampusbank.ihm.application import Application
+from kampusbank.ihm.controleurs.client import points_solde
 from kampusbank.ihm.vues.accueil import VueConnexion
 from kampusbank.ihm.vues.admin import VueAdmin
 from kampusbank.ihm.vues.client import VueClient
+from kampusbank.ihm.vues.composants import Vue
 
 
 @pytest.fixture
 def messages(monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    """Remplace les boîtes de dialogue par une liste de messages."""
+    """Note les messages affichés dans la page."""
     recus: list[str] = []
 
-    def noter(_titre: str, message: str, **_options: object) -> None:
+    def noter(_vue: Vue, message: str) -> None:
         recus.append(message)
 
-    monkeypatch.setattr(messagebox, "showerror", noter)
-    monkeypatch.setattr(messagebox, "showinfo", noter)
+    monkeypatch.setattr(Vue, "afficher_erreur", noter)
+    monkeypatch.setattr(Vue, "afficher_info", noter)
     return recus
 
 
@@ -82,7 +84,7 @@ def test_depot_reussi_malgre_un_filtre_invalide(
     vue.periode.remplir({"debut": "abc"})
     vue.saisie.remplir({"montant": "10"})
     cliquer(application, "Déposer")
-    assert messages == ["Dépôt effectué."]
+    assert messages == [f"Dépôt de {euros(Decimal(10))} effectué."]
     assert services.comptes.mon_compte(compte.id).solde == Decimal("2010.00")
 
 
@@ -120,3 +122,47 @@ def test_touche_entree_connecte(compte: CompteBancaire, application: Application
 
 def test_montants_a_la_francaise() -> None:
     assert euros(Decimal("1500")) == "1\u00a0500,00\u00a0€"
+
+
+def test_courbe_du_solde(client: Services, compte: CompteBancaire) -> None:
+    livret = client.comptes.ouvrir("LIVRET_A")
+    client.operations.virer(compte.id, livret.id, "500")  # ne change pas le total
+    client.operations.retirer(compte.id, "100", "Courses")
+    points = points_solde(client.operations.historique(), {compte.id, livret.id}, Decimal(1900))
+    assert [(p.libelle, p.solde) for p in points][-1] == ("Courses", Decimal(1900))
+    assert [p.solde for p in points] == [Decimal(2000), Decimal(1900)]
+
+
+def test_virement_ne_propose_pas_le_compte_source(
+    compte: CompteBancaire, application: Application, services: Services, messages: list[str]
+) -> None:
+    se_connecter(application, "alice@exemple.fr", MDP)
+    vue = application.vue
+    assert isinstance(vue, VueClient)
+    cliquer(application, "Ouvrir")
+    livret = services.comptes.mes_comptes()[1]
+    vue.preparer_operation("virement")
+    assert vue.menu.page_visible() == "Opérations"
+    vue.source.choisir(str(compte.id))
+    vue.source.event_generate("<<ComboboxSelected>>")
+    application.update()
+    assert vue.destinataire.cle() == str(livret.id)
+    vue.saisie.remplir({"montant": "25"})
+    cliquer(application, "Virer")
+    assert messages[-1] == "Virement effectué."
+    assert services.comptes.mon_compte(livret.id).solde == Decimal("25.00")
+
+
+def test_tableau_au_clavier(compte: CompteBancaire, application: Application) -> None:
+    se_connecter(application, "alice@exemple.fr", MDP)
+    vue = application.vue
+    assert isinstance(vue, VueClient)
+    cliquer(application, "Ouvrir")
+    cliquer(application, "Mes comptes")
+    application.update()
+    toile = next(w for w in descendants(vue.comptes) if str(w.cget("takefocus")) == "1")
+    toile.focus_force()
+    vue.comptes.selectionner(compte.id)
+    toile.event_generate("<Down>")
+    application.update()
+    assert vue.comptes.selection() not in (None, compte.id)

@@ -1,29 +1,49 @@
-"""Apparence de l'application : couleurs, images arrondies et styles ttk."""
+"""Apparence de l'application : couleurs, polices et styles ttk.
 
-import base64
-import math
-import struct
+Chaque couleur de texte a un contraste d'au moins 4,5 sur son fond, et chaque bordure de champ
+un contraste d'au moins 3 (WCAG 2.2, niveau AA).
+"""
+
 import sys
 import tkinter as tk
-import zlib
 from tkinter import ttk
 from typing import Any
 
-BLEU = "#14365c"
-BLEU_VIF = "#1f5f9e"
-BLEU_PALE = "#e6edf5"
-BLEU_MENU = "#28507e"
-FOND = "#eef2f7"
-BLANC = "#ffffff"
-BORDURE = "#d5dee8"
-TEXTE = "#1b2a3b"
-GRIS = "#5b6b7e"
-GRIS_CLAIR = "#b9c6d4"
-ROUGE = "#b3392f"
-POLICE = "Segoe UI"
-RAYON = 7
+from kampusbank.ihm.vues.dessin import Anneau, rectangle
 
-Couleur = tuple[float, float, float]
+ENCRE = "#131c3f"
+BLEU = "#2f4fe0"
+BLEU_FONCE = "#2139b0"
+BLEU_PALE = "#eaeefd"
+SARCELLE = "#0b6e6b"
+SOLEIL = "#ffc53d"
+FOND = "#f3f5fb"
+BLANC = "#ffffff"
+SURVOL = "#f7f8fd"
+BORDURE = "#e2e6f1"
+BORDURE_CHAMP = "#8189a3"
+TEXTE = "#1a2342"
+GRIS = "#57607c"
+GRIS_PALE = "#eceef5"
+VERT = "#0c6b45"
+VERT_PALE = "#e2f5ec"
+ROUGE = "#b3261e"
+ROUGE_PALE = "#fdecea"
+
+POLICE = "Segoe UI"
+POLICE_FORTE = "Segoe UI Semibold"
+CORPS = (POLICE, 11)
+CORPS_FORT = (POLICE_FORTE, 11)
+PETIT = (POLICE, 10)
+PETIT_FORT = (POLICE_FORTE, 10)
+SECTION = (POLICE_FORTE, 13)
+TITRE = (POLICE_FORTE, 21)
+CHIFFRE = (POLICE_FORTE, 25)
+
+RAYON = 8
+RAYON_CARTE = 14
+
+Fond = tuple[str, tuple[Anneau, ...]]
 
 
 def activer_nettete() -> None:
@@ -39,92 +59,9 @@ def echelle(widget: tk.Misc) -> float:
     return max(1.0, widget.winfo_fpixels("1i") / 96)
 
 
-def _rvb(couleur: str) -> Couleur:
-    rouge, vert, bleu = (int(couleur[i : i + 2], 16) for i in (1, 3, 5))
-    return rouge, vert, bleu
-
-
-def _melange(a: Couleur, b: Couleur, part: float) -> Couleur:
-    """Mélange deux couleurs ; part = 1 donne la seconde."""
-    rouge, vert, bleu = (x + (y - x) * part for x, y in zip(a, b, strict=True))
-    return rouge, vert, bleu
-
-
-def _couverture(distance: float) -> float:
-    """Part d'un pixel couverte par une forme, pour lisser les bords."""
-    return min(1.0, max(0.0, 0.5 - distance))
-
-
-def _image(racine: tk.Misc, lignes: list[bytes]) -> tk.PhotoImage:
-    """Crée une image PNG à partir de lignes de pixels (rouge, vert, bleu, opacité)."""
-    def bloc(nom: bytes, contenu: bytes) -> bytes:
-        controle = struct.pack(">I", zlib.crc32(nom + contenu))
-        return struct.pack(">I", len(contenu)) + nom + contenu + controle
-
-    taille = struct.pack(">IIBBBBB", len(lignes[0]) // 4, len(lignes), 8, 6, 0, 0, 0)
-    png = (
-        b"\x89PNG\r\n\x1a\n"
-        + bloc(b"IHDR", taille)
-        + bloc(b"IDAT", zlib.compress(b"".join(b"\0" + ligne for ligne in lignes)))
-        + bloc(b"IEND", b"")
-    )
-    return tk.PhotoImage(master=racine, data=base64.b64encode(png))
-
-
-def _pixel(couleur: Couleur, opacite: float = 1.0) -> bytes:
-    return bytes([*(round(c) for c in couleur), round(opacite * 255)])
-
-
-def _distance_carre(x: float, y: float, taille: int, rayon: float) -> float:
-    """Distance au bord d'un carré arrondi (négative à l'intérieur)."""
-    centre = taille / 2
-    dx, dy = (max(abs(v - centre) - centre + rayon, 0.0) for v in (x, y))
-    return math.hypot(dx, dy) - rayon
-
-
-def _arrondi(racine: tk.Misc, fond: str, bordure: str, derriere: str) -> tk.PhotoImage:
-    """Rectangle aux coins arrondis, que ttk adapte à la taille du composant.
-
-    L'image est grande et opaque : ttk répète son centre, et une petite image
-    transparente rendrait l'affichage très lent.
-    """
-    taille = 2 * RAYON + 4
-    interieur, contour, exterieur = _rvb(fond), _rvb(bordure), _rvb(derriere)
-
-    def pixel(x: int, y: int) -> bytes:
-        distance = _distance_carre(x + 0.5, y + 0.5, taille, RAYON)
-        couleur = _melange(contour, interieur, _couverture(distance + 1))
-        return _pixel(_melange(exterieur, couleur, _couverture(distance)))
-
-    def etirer(morceaux: list[bytes], longueur: int) -> list[bytes]:
-        milieu = taille // 2
-        ajout = [morceaux[milieu]] * (longueur - taille)
-        return morceaux[:milieu] + ajout + morceaux[milieu:]
-
-    lignes = [
-        b"".join(etirer([pixel(x, y) for x in range(taille)], 400)) for y in range(taille)
-    ]
-    return _image(racine, etirer(lignes, 120))
-
-
-def logo(racine: tk.Misc, taille: int, fond: str, trait: str) -> tk.PhotoImage:
-    """Logo de KampusBank : un K dans un carré arrondi."""
-    segments = ((0.36, 0.26, 0.36, 0.74), (0.64, 0.26, 0.38, 0.52), (0.46, 0.46, 0.66, 0.74))
-
-    def distance_segment(x: float, y: float, s: tuple[float, float, float, float]) -> float:
-        ax, ay, bx, by = (v * taille for v in s)
-        longueur = (bx - ax) ** 2 + (by - ay) ** 2
-        t = min(1.0, max(0.0, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / longueur))
-        return math.hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay))
-
-    def pixel(x: float, y: float) -> bytes:
-        lettre = min(distance_segment(x, y, s) for s in segments) - taille * 0.05
-        couleur = _melange(_rvb(fond), _rvb(trait), _couverture(lettre))
-        return _pixel(couleur, _couverture(_distance_carre(x, y, taille, taille * 0.24)))
-
-    return _image(racine, [
-        b"".join(pixel(x + 0.5, y + 0.5) for x in range(taille)) for y in range(taille)
-    ])
+def px(widget: tk.Misc, longueur: float) -> int:
+    """Convertit une longueur prévue pour un écran à 100 % en pixels réels."""
+    return round(longueur * echelle(widget))
 
 
 def _emboiter(*elements: str) -> Any:
@@ -138,99 +75,164 @@ def _emboiter(*elements: str) -> Any:
     return contenu
 
 
+def _bord(couleur: str, epaisseur: float = 1) -> tuple[Anneau, ...]:
+    return ((epaisseur, couleur),)
+
+
 class Theme:
-    """Thème graphique. Il garde les images : sans référence, Tkinter les efface."""
+    """Crée les styles ttk de l'application."""
 
     def __init__(self, racine: tk.Misc) -> None:
         self._racine = racine
-        self._images: list[tk.PhotoImage] = []
         self._style = ttk.Style(racine)
         self._style.theme_use("clam")
-        self._style.configure(".", background=FOND, foreground=TEXTE, font=(POLICE, 10))
+        self._style.configure(".", background=FOND, foreground=TEXTE, font=CORPS)
+        self._cadres()
         self._textes()
         self._boutons()
         self._champs()
-        self._tableaux()
+        self._defilement()
 
     def _fond_arrondi(
         self,
         nom: str,
         derriere: str,
-        base: tuple[str, str],
-        etats: dict[str, tuple[str, str]] | None = None,
+        rayon: int,
+        base: Fond,
+        etats: dict[str, Fond] | None = None,
     ) -> None:
-        """Crée un fond arrondi ; chaque état a sa paire (fond, bordure)."""
-        normale = _arrondi(self._racine, *base, derriere)
-        variantes = {
-            e: _arrondi(self._racine, *c, derriere) for e, c in (etats or {}).items()
-        }
-        self._images += [normale, *variantes.values()]
+        """Crée un fond arrondi que ttk étire ; chaque état peut avoir le sien."""
+        rayon = px(self._racine, rayon)
+
+        def image(fond: Fond) -> tk.PhotoImage:
+            # Grande image opaque : ttk répète son centre, une petite serait très lente.
+            return rectangle(self._racine, 400, 120, rayon, fond[0], fond[1], derriere)
+
         self._style.element_create(
-            nom, "image", normale, *variantes.items(), border=RAYON + 1, sticky="nswe",
-            width=2 * RAYON + 4, height=2 * RAYON + 4,
+            nom, "image", image(base), *((e, image(f)) for e, f in (etats or {}).items()),
+            border=rayon + 3, padding=0, sticky="nswe", width=2 * rayon + 8, height=2 * rayon + 8,
         )
 
-    def _textes(self) -> None:
-        style = self._style
-        style.configure("Blanc.TFrame", background=BLANC)
-        style.configure("Bleu.TFrame", background=BLEU)
-        self._fond_arrondi("Carte.fond", FOND, (BLANC, BORDURE))
-        style.layout("Carte.TFrame", _emboiter("Carte.fond"))
-        for nom, fond, couleur, police in (
-            ("Titre", FOND, BLEU, (POLICE, 18, "bold")),
-            ("Aide", FOND, GRIS, (POLICE, 10)),
-            ("Carte", BLANC, TEXTE, (POLICE, 10)),
-            ("CarteTitre", BLANC, BLEU, (POLICE, 12, "bold")),
-            ("CarteAide", BLANC, GRIS, (POLICE, 10)),
-            ("Champ", BLANC, GRIS, (POLICE, 9)),
-            ("Chiffre", BLANC, BLEU, (POLICE, 20, "bold")),
-            ("Marque", BLEU, BLANC, (POLICE, 15, "bold")),
-            ("GrandeMarque", BLEU, BLANC, (POLICE, 28, "bold")),
-            ("Slogan", BLEU, "#c8d6e6", (POLICE, 12)),
+    def _cadres(self) -> None:
+        for nom, fond in (("Blanc", BLANC), ("Encre", ENCRE), ("Trait", BORDURE)):
+            self._style.configure(f"{nom}.TFrame", background=fond)
+        for nom, fond, bordure, derriere, rayon in (
+            ("Carte", BLANC, BORDURE, FOND, RAYON_CARTE),
+            ("Segments", GRIS_PALE, GRIS_PALE, BLANC, RAYON + 2),
+            ("Succes", VERT_PALE, "#a9dcc4", BLANC, RAYON),
+            ("Erreur", ROUGE_PALE, "#f0b9b4", BLANC, RAYON),
         ):
-            style.configure(f"{nom}.TLabel", background=fond, foreground=couleur, font=police)
+            self._fond_arrondi(f"{nom}.fond", derriere, rayon, (fond, _bord(bordure)))
+            self._style.layout(f"{nom}.TFrame", _emboiter(f"{nom}.fond"))
+            self._style.configure(f"{nom}.TFrame", background=fond)
+
+    def _textes(self) -> None:
+        for nom, fond, couleur, police in (
+            ("Titre", FOND, ENCRE, TITRE),
+            ("Aide", FOND, GRIS, CORPS),
+            ("Corps", BLANC, TEXTE, CORPS),
+            ("Fort", BLANC, TEXTE, CORPS_FORT),
+            ("Section", BLANC, ENCRE, SECTION),
+            ("Discret", BLANC, GRIS, PETIT),
+            ("Champ", BLANC, TEXTE, PETIT_FORT),
+            ("Chiffre", BLANC, ENCRE, CHIFFRE),
+            ("ChiffreErreur", BLANC, ROUGE, (POLICE_FORTE, 17)),
+            ("Total", FOND, ENCRE, (POLICE_FORTE, 27)),
+            ("Marque", BLANC, ENCRE, (POLICE_FORTE, 14)),
+            ("MarqueEncre", ENCRE, BLANC, (POLICE_FORTE, 15)),
+            ("Slogan", ENCRE, BLANC, (POLICE_FORTE, 20)),
+            ("Succes", VERT_PALE, VERT, CORPS),
+            ("Erreur", ROUGE_PALE, ROUGE, CORPS),
+        ):
+            self._style.configure(
+                f"{nom}.TLabel", background=fond, foreground=couleur, font=police,
+                space=px(self._racine, 10),
+            )
+
+    def _marge(self, horizontale: int, verticale: int) -> tuple[int, int]:
+        return px(self._racine, horizontale), px(self._racine, verticale)
 
     def _bouton(
         self,
         nom: str,
         texte: str,
-        base: tuple[str, str],
-        survol: tuple[str, str],
+        base: Fond,
+        survol: Fond,
+        focus: Fond,
         derriere: str = BLANC,
+        **options: Any,
     ) -> None:
-        etats = dict.fromkeys(("pressed", "selected", "active", "focus"), survol)
-        self._fond_arrondi(f"{nom}.fond", derriere, base, etats)
+        etats = {"pressed": survol, "focus": focus, "selected": survol, "active": survol}
+        self._fond_arrondi(f"{nom}.fond", derriere, RAYON, base, etats)
         self._style.layout(nom, _emboiter(f"{nom}.fond", "Button.padding", "Button.label"))
-        self._style.configure(
-            nom, background=derriere, foreground=texte, padding=(16, 8), anchor="center",
-            font=(POLICE, 10, "bold"),
-        )
+        self._style.configure(nom, **{
+            "background": derriere, "foreground": texte, "padding": self._marge(18, 10),
+            "anchor": "center", "font": CORPS_FORT, "space": px(self._racine, 8), **options,
+        })
         self._style.map(nom, background=[("active", derriere)])
 
     def _boutons(self) -> None:
-        self._bouton("TButton", BLANC, (BLEU_VIF, BLEU_VIF), (BLEU, BLEU))
-        self._bouton("Discret.TButton", BLEU, (BLANC, GRIS_CLAIR), (BLEU_PALE, BLEU_VIF))
-        self._bouton("Danger.TButton", ROUGE, (BLANC, "#e3bcb8"), ("#fbeceb", ROUGE))
-        self._bouton("Menu.TButton", "#d6e1ed", (BLEU, BLEU), (BLEU_MENU, BLEU_MENU), BLEU)
-        self._style.configure(
-            "Menu.TButton", anchor="w", padding=(14, 10), font=(POLICE, 11)
+        anneau = _bord(BLEU, 2)
+        double = ((2.0, ENCRE), (1.5, BLANC))
+        for nom, derriere in (("TButton", BLANC), ("Page.TButton", FOND)):
+            self._bouton(
+                nom, BLANC, (BLEU, ()), (BLEU_FONCE, ()), (BLEU, double), derriere
+            )
+        for nom, derriere in (("Discret.TButton", BLANC), ("PageDiscret.TButton", FOND)):
+            self._bouton(
+                nom, ENCRE, (BLANC, _bord("#b9c0d6")), (BLEU_PALE, _bord(BLEU)),
+                (BLANC, anneau), derriere,
+            )
+        self._bouton(
+            "Danger.TButton", ROUGE, (BLANC, _bord("#e2a9a4")), (ROUGE_PALE, _bord(ROUGE)),
+            (BLANC, _bord(ROUGE, 2)),
         )
-        self._style.map("Menu.TButton", foreground=[("selected", BLANC), ("active", BLANC)])
+        self._bouton(
+            "DangerPlein.TButton", BLANC, (ROUGE, ()), ("#8c1d17", ()), (ROUGE, double)
+        )
+        self._bouton(
+            "Menu.TButton", GRIS, (BLANC, ()), (BLEU_PALE, ()), (BLANC, anneau),
+            anchor="w", padding=self._marge(14, 11), font=CORPS,
+        )
+        self._bouton(
+            "Segment.TButton", GRIS, (GRIS_PALE, ()), (BLANC, _bord("#c9cfe2")),
+            (BLANC, anneau), GRIS_PALE, padding=self._marge(10, 8),
+        )
+        self._bouton(
+            "Icone.TButton", GRIS, (BLANC, ()), (GRIS_PALE, ()), (BLANC, anneau),
+            padding=self._marge(6, 6),
+        )
+        self._bouton(
+            "Lien.TButton", BLEU, (BLANC, ()), (BLEU_PALE, ()), (BLANC, anneau),
+            padding=self._marge(10, 5), font=PETIT_FORT,
+        )
+        self._style.map(
+            "Menu.TButton",
+            foreground=[("selected", BLEU_FONCE), ("active", BLEU_FONCE)],
+            font=[("selected", CORPS_FORT)],
+        )
+        self._style.map(
+            "Segment.TButton", foreground=[("selected", ENCRE), ("active", ENCRE)]
+        )
 
     def _champs(self) -> None:
         style = self._style
         self._fond_arrondi(
-            "Champ.fond", BLANC, (BLANC, GRIS_CLAIR), {"focus": (BLANC, BLEU_VIF)}
+            "Champ.fond", BLANC, RAYON, (BLANC, _bord(BORDURE_CHAMP)),
+            {"focus": (BLANC, _bord(BLEU, 2))},
         )
         style.layout("TEntry", _emboiter("Champ.fond", "Entry.padding", "Entry.textarea"))
         fleche = ("Combobox.downarrow", {"side": "right", "sticky": ""})
-        texte = _emboiter("Combobox.padding", "Combobox.textarea")
-        liste: Any = [("Champ.fond", {"sticky": "nswe", "children": [fleche, *texte]})]
+        dedans = [fleche, ("Combobox.textarea", {"sticky": "nswe", "expand": "1"})]
+        liste: Any = [("Champ.fond", {"sticky": "nswe", "children": [
+            ("Combobox.padding", {"sticky": "nswe", "expand": "1", "children": dedans}),
+        ]})]
         style.layout("TCombobox", liste)
-        style.configure("TEntry", background=BLANC, padding=(9, 7))
+        style.configure("TEntry", background=BLANC, padding=self._marge(12, 10))
         style.configure(
-            "TCombobox", background=BLANC, padding=(9, 7), arrowcolor=BLEU, arrowsize=16,
-            bordercolor=BLANC, lightcolor=BLANC, darkcolor=BLANC,
+            "TCombobox", background=BLANC, padding=self._marge(12, 10), arrowcolor=ENCRE,
+            arrowsize=px(self._racine, 14), bordercolor=BLANC, lightcolor=BLANC,
+            darkcolor=BLANC,
         )
         style.map(
             "TCombobox",
@@ -241,35 +243,20 @@ class Theme:
         for option, valeur in (
             ("background", BLANC),
             ("foreground", TEXTE),
-            ("selectBackground", BLEU_VIF),
+            ("selectBackground", BLEU),
             ("selectForeground", BLANC),
-            ("font", f"{{{POLICE}}} 10"),
+            ("font", f"{{{POLICE}}} 11"),
         ):
             self._racine.option_add(f"*TCombobox*Listbox.{option}", valeur)
 
-    def _tableaux(self) -> None:
-        style = self._style
-        style.layout("Treeview", _emboiter("Treeview.treearea"))
-        style.configure(
-            "Treeview", background=BLANC, fieldbackground=BLANC,
-            rowheight=round(30 * echelle(self._racine)),
+    def _defilement(self) -> None:
+        poignee = "#b4bbd1"
+        self._style.layout(
+            "Vertical.TScrollbar",
+            _emboiter("Vertical.Scrollbar.trough", "Vertical.Scrollbar.thumb"),
         )
-        style.map(
-            "Treeview", background=[("selected", "#d3e3f4")], foreground=[("selected", BLEU)]
+        self._style.configure(
+            "Vertical.TScrollbar", background=poignee, troughcolor=BLANC, bordercolor=BLANC,
+            lightcolor=poignee, darkcolor=poignee, gripcount=0, arrowsize=px(self._racine, 7),
         )
-        style.configure(
-            "Treeview.Heading", background=BLEU_PALE, foreground=BLEU, relief="flat",
-            padding=(4, 7), font=(POLICE, 9, "bold"), bordercolor=BLEU_PALE,
-            lightcolor=BLEU_PALE, darkcolor=BLEU_PALE,
-        )
-        style.map("Treeview.Heading", background=[("active", BLEU_PALE)])
-        for sens in ("Vertical", "Horizontal"):
-            nom = f"{sens}.TScrollbar"
-            style.layout(
-                nom, _emboiter(f"{sens}.Scrollbar.trough", f"{sens}.Scrollbar.thumb")
-            )
-            style.configure(
-                nom, background=GRIS_CLAIR, troughcolor=BLANC, bordercolor=BLANC,
-                lightcolor=GRIS_CLAIR, darkcolor=GRIS_CLAIR, gripcount=0, arrowsize=10,
-            )
-            style.map(nom, background=[("active", GRIS)])
+        self._style.map("Vertical.TScrollbar", background=[("active", BORDURE_CHAMP)])

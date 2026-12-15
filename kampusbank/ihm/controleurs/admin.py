@@ -2,27 +2,35 @@
 
 import tkinter as tk
 from collections.abc import Callable
+from decimal import Decimal
 
 from kampusbank.config.assemblage import Services
-from kampusbank.domaine.compte import CompteBancaire
+from kampusbank.domaine.compte import CompteBancaire, StatutCompte
 from kampusbank.domaine.exceptions import ValidationError
 from kampusbank.domaine.montants import euros
 from kampusbank.domaine.user import User
 from kampusbank.domaine.validation import SaisiePersonnelle
 from kampusbank.ihm.controleurs.base import (
-    LIBELLES_STATUTS,
+    cellules_compte,
     enregistrer_profil,
-    lignes_historique,
+    fiche_compte,
+    ligne_operation,
     proteger,
     valeurs_personnelles,
 )
 from kampusbank.ihm.vues.admin import DialogueClient, VueAdmin
+from kampusbank.ihm.vues.tableau import Cellule
+from kampusbank.ihm.vues.visuels import COULEURS_COMPTES, Part
 
 
 def _selection(identifiant: int | None, quoi: str) -> int:
     if identifiant is None:
         raise ValidationError(f"Veuillez d'abord sélectionner un {quoi}.")
     return identifiant
+
+
+def _initiales(user: User) -> str:
+    return (user.prenom[:1] + user.nom[:1]).upper()
 
 
 class ControleurAdmin:
@@ -33,24 +41,21 @@ class ControleurAdmin:
     ) -> None:
         self._admin = services.administration
         self._utilisateurs = services.utilisateurs
+        self._types = services.comptes.types_disponibles()
         self._client_filtre: int | None = None
-        actions: dict[str, Callable[[], None]] = {"deconnexion": deconnecter}
-        for nom in ("rechercher", "tous_clients", "detail_client", "comptes_client",
-                    "modifier_client", "supprimer_client", "tous_comptes", "bloquer",
-                    "debloquer", "historique", "annuler", "profil"):
+        actions: dict[str, Callable[[], None]] = {
+            "deconnexion": deconnecter,
+            "choisir_client": self._choisir_client,
+            "choisir_compte": self._choisir_compte,
+        }
+        for nom in ("rechercher", "tous_clients", "comptes_client", "modifier_client",
+                    "supprimer_client", "tous_comptes", "bloquer", "debloquer", "annuler",
+                    "profil"):
             actions[nom] = self._action(getattr(self, f"_{nom}"))
         self.vue = VueAdmin(parent, actions)
         self._tous_clients()
         self._rafraichir_comptes()
         self._remplir_profil()
-
-    def _remplir_profil(self) -> None:
-        self.vue.profil.remplir(valeurs_personnelles(self._utilisateurs.profil()))
-
-    def _profil(self) -> None:
-        enregistrer_profil(self.vue.profil, self._utilisateurs)
-        self._remplir_profil()
-        self.vue.afficher_info("Profil mis à jour.")
 
     def _action(self, methode: Callable[[], None]) -> Callable[[], None]:
         def executer() -> None:
@@ -58,38 +63,49 @@ class ControleurAdmin:
 
         return executer
 
+    # --- profil ---
+
+    def _remplir_profil(self) -> None:
+        user = self._utilisateurs.profil()
+        self.vue.menu.identifier(user.nom_complet, "Administrateur")
+        self.vue.profil.remplir(valeurs_personnelles(user))
+
+    def _profil(self) -> None:
+        enregistrer_profil(self.vue.profil, self._utilisateurs)
+        self._remplir_profil()
+        self.vue.afficher_info("Profil mis à jour.")
+
+    # --- clients ---
+
     def _client_choisi(self) -> int:
         return _selection(self.vue.clients.selection(), "client")
 
-    def _compte_choisi(self) -> int:
-        return _selection(self.vue.comptes.selection(), "compte")
-
     def _afficher_clients(self, clients: list[User]) -> None:
-        self.vue.clients.remplir(
-            [(u.id, (u.nom, u.prenom, u.email, u.telephone)) for u in clients]
-        )
-
-    def _rafraichir_comptes(self) -> None:
-        comptes: list[CompteBancaire] = (
-            self._admin.comptes()
-            if self._client_filtre is None
-            else self._admin.comptes_du_client(self._client_filtre)
-        )
-        noms = {u.id: u.nom_complet for u in self._admin.clients()}
-        self.vue.comptes.remplir(
-            [
+        ouverts = [c.proprietaire_id for c in self._admin.comptes() if not c.est_cloture]
+        self.vue.clients.remplir([
+            (
+                u.id,
                 (
-                    c.id,
-                    (noms.get(c.proprietaire_id, "?"), c.libelle_type, c.iban,
-                     euros(c.solde), LIBELLES_STATUTS[c.statut]),
-                )
-                for c in comptes
-            ]
-        )
-        s = self._admin.statistiques()
-        self.vue.statistiques.definir(
-            str(s.nombre_clients), str(s.nombre_comptes), euros(s.total_depots)
-        )
+                    Cellule(u.nom_complet, u.email, symbole=_initiales(u)),
+                    Cellule(u.telephone),
+                    Cellule(str(ouverts.count(u.id))),
+                ),
+            )
+            for u in clients
+        ])
+
+    def _choisir_client(self) -> None:
+        client_id = self.vue.clients.selection()
+        if client_id is None:
+            self.vue.montrer_client("", {})
+            return
+        user = self._admin.client(client_id)
+        v = valeurs_personnelles(user)
+        self.vue.montrer_client(user.nom_complet, {
+            "Email": v["email"],
+            "Adresse": v["adresse"],
+            "Date de naissance": v["date_naissance"],
+        })
 
     def _rechercher(self) -> None:
         self._afficher_clients(self._admin.rechercher(**self.vue.recherche.valeurs()))
@@ -98,47 +114,86 @@ class ControleurAdmin:
         self.vue.recherche.vider()
         self._afficher_clients(self._admin.clients())
 
-    def _detail_client(self) -> None:
-        user = self._admin.client(self._client_choisi())
-        comptes = "\n".join(
-            f"• {c.libelle_type} {c.iban} : {euros(c.solde)} ({LIBELLES_STATUTS[c.statut]})"
-            for c in self._admin.comptes_du_client(user.id)
-        )
-        v = valeurs_personnelles(user)
-        self.vue.afficher_info(
-            f"{user.nom_complet}\n{v['email']}\n{v['telephone']}\n{v['adresse']}\n"
-            f"Né(e) le {v['date_naissance']}\n\n{comptes or 'Aucun compte'}"
-        )
-
     def _comptes_client(self) -> None:
         self._client_filtre = self._client_choisi()
         self._rafraichir_comptes()
-        self.vue.historique.remplir([])
-        self.vue.montrer_comptes()
+        self.vue.menu.montrer("Comptes")
 
     def _modifier_client(self) -> None:
         client_id = self._client_choisi()
 
-        def enregistrer(valeurs: dict[str, str]) -> bool:
+        def enregistrer() -> None:
             def action() -> None:
-                self._admin.modifier_client(client_id, SaisiePersonnelle(**valeurs))
+                self._admin.modifier_client(
+                    client_id, SaisiePersonnelle(**dialogue.formulaire.valeurs())
+                )
+
+            if proteger(dialogue, action):
+                dialogue.destroy()
                 self._tous_clients()
                 self._rafraichir_comptes()
+                self.vue.afficher_info("Client modifié.")
 
-            return proteger(self.vue, action)
-
-        DialogueClient(
+        dialogue = DialogueClient(
             self.vue, valeurs_personnelles(self._admin.client(client_id)), enregistrer
         )
 
     def _supprimer_client(self) -> None:
         client_id = self._client_choisi()
         nom = self._admin.client(client_id).nom_complet
-        if self.vue.confirmer(f"Supprimer définitivement {nom} et ses comptes ?"):
+        if self.vue.confirmer(
+            f"Supprimer {nom} ?",
+            "Le client et ses comptes seront supprimés définitivement. "
+            "Tous ses comptes doivent être vides.",
+            "Supprimer le client",
+        ):
             self._admin.supprimer_client(client_id)
             self._client_filtre = None
             self._tous_clients()
             self._rafraichir_comptes()
+            self.vue.afficher_info("Client supprimé.")
+
+    # --- comptes ---
+
+    def _compte_choisi(self) -> int:
+        return _selection(self.vue.comptes.selection(), "compte")
+
+    def _rafraichir_comptes(self) -> None:
+        clients = {u.id: u for u in self._admin.clients()}
+        filtre = self._client_filtre
+        comptes = (
+            self._admin.comptes() if filtre is None else self._admin.comptes_du_client(filtre)
+        )
+        self.vue.montrer_filtre("" if filtre is None else clients[filtre].nom_complet)
+        self.vue.comptes.remplir([
+            (c.id, (self._cellule_titulaire(clients.get(c.proprietaire_id)), *cellules_compte(c)))
+            for c in comptes
+        ])
+        self._rafraichir_statistiques()
+
+    @staticmethod
+    def _cellule_titulaire(user: User | None) -> Cellule:
+        if user is None:
+            return Cellule("?")
+        return Cellule(user.nom_complet, symbole=_initiales(user))
+
+    def _choisir_compte(self) -> None:
+        compte_id = self.vue.comptes.selection()
+        if compte_id is None:
+            self.vue.montrer_compte(None, bloque=False, cloture=False)
+            self.vue.historique.remplir([])
+            return
+        compte = self._admin.compte(compte_id)
+        self.vue.montrer_compte(
+            fiche_compte(compte),
+            bloque=compte.statut is StatutCompte.BLOQUE,
+            cloture=compte.est_cloture,
+        )
+        ibans = {c.id: c.iban for c in self._admin.comptes()}
+        self.vue.historique.remplir([
+            (t.id, ligne_operation(t, ibans, {compte_id}))
+            for t in self._admin.historique_compte(compte_id)
+        ])
 
     def _tous_comptes(self) -> None:
         self._client_filtre = None
@@ -147,24 +202,38 @@ class ControleurAdmin:
     def _bloquer(self) -> None:
         self._admin.bloquer(self._compte_choisi())
         self._rafraichir_comptes()
+        self.vue.afficher_info("Compte bloqué : il refuse désormais toute opération.")
 
     def _debloquer(self) -> None:
         self._admin.debloquer(self._compte_choisi())
         self._rafraichir_comptes()
-
-    def _afficher_historique(self, compte_id: int) -> None:
-        ibans = {c.id: c.iban for c in self._admin.comptes()}
-        self.vue.historique.remplir(
-            lignes_historique(self._admin.historique_compte(compte_id), ibans)
-        )
-
-    def _historique(self) -> None:
-        self._afficher_historique(self._compte_choisi())
+        self.vue.afficher_info("Compte débloqué.")
 
     def _annuler(self) -> None:
         compte_id = self._compte_choisi()
-        if self.vue.confirmer("Annuler la dernière opération de ce compte ?"):
+        if self.vue.confirmer(
+            "Annuler la dernière opération ?",
+            "L'argent retournera sur son compte d'origine et l'annulation apparaîtra dans "
+            "l'historique.",
+            "Annuler l'opération",
+        ):
             self._admin.annuler_derniere_operation(compte_id)
             self._rafraichir_comptes()
-            self._afficher_historique(compte_id)
             self.vue.afficher_info("Opération annulée.")
+
+    # --- statistiques ---
+
+    def _rafraichir_statistiques(self) -> None:
+        s = self._admin.statistiques()
+        self.vue.statistiques.definir(
+            str(s.nombre_clients), str(s.nombre_comptes), euros(s.total_depots)
+        )
+        ouverts: list[CompteBancaire] = [c for c in self._admin.comptes() if not c.est_cloture]
+        parts = []
+        for code, libelle in self._types.items():
+            comptes = [c for c in ouverts if c.type == code]
+            solde = sum((c.solde for c in comptes), Decimal(0))
+            parts.append(Part(
+                libelle, len(comptes), f"{euros(solde)} au total", COULEURS_COMPTES[code]
+            ))
+        self.vue.repartition.definir(parts)
