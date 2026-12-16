@@ -5,3 +5,8 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 *.tmp
+build/
+dist/
+# Données réelles : ne jamais les publier
+data/*
+!data/demo.json

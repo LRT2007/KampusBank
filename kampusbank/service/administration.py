@@ -11,8 +11,7 @@ from kampusbank.domaine.transaction import Transaction, TypeTransaction
 from kampusbank.domaine.user import User
 from kampusbank.domaine.validation import SaisiePersonnelle, valider_donnees_personnelles
 from kampusbank.persistance.depot import Depot
-from kampusbank.service.comptes import verifier_supprimable
-from kampusbank.service.historique import filtrer
+from kampusbank.service.historique import filtrer, sans_annulations
 from kampusbank.service.securite import Session
 from kampusbank.service.utilisateurs import verifier_email_libre
 
@@ -24,6 +23,7 @@ class Statistiques:
     nombre_clients: int
     nombre_comptes: int
     total_depots: Decimal
+    total_soldes: Decimal
 
 
 class AdministrationService:
@@ -83,7 +83,7 @@ class AdministrationService:
         user = self.client(client_id)
         comptes = self._depot.comptes_de(user.id)
         for compte in comptes:
-            verifier_supprimable(compte)
+            compte.verifier_solde_nul()
         with self._depot.unite_de_travail():
             for compte in comptes:
                 self._depot.supprimer_compte(compte.id)
@@ -92,7 +92,7 @@ class AdministrationService:
     # --- comptes ---
 
     def comptes(self) -> list[CompteBancaire]:
-        """Liste tous les comptes."""
+        """Liste tous les comptes, clôturés compris."""
         self._session.exiger_admin()
         return self._depot.comptes()
 
@@ -165,21 +165,18 @@ class AdministrationService:
         return annulation
 
     def statistiques(self) -> Statistiques:
-        """Les dépôts annulés ne sont pas comptés dans le total."""
+        """Exclut les comptes clôturés et les dépôts annulés."""
         self._session.exiger_admin()
-        transactions = self._depot.transactions()
-        annulees = {
-            t.reference_id for t in transactions if t.type is TypeTransaction.ANNULATION
-        }
         return Statistiques(
             nombre_clients=len(self.clients()),
-            nombre_comptes=len(self._depot.comptes()),
+            nombre_comptes=sum(not c.est_cloture for c in self._depot.comptes()),
             total_depots=sum(
                 (
                     t.montant
-                    for t in transactions
-                    if t.type is TypeTransaction.DEPOT and t.id not in annulees
+                    for t in sans_annulations(self._depot.transactions())
+                    if t.type is TypeTransaction.DEPOT
                 ),
                 Decimal("0.00"),
             ),
+            total_soldes=sum((c.solde for c in self._depot.comptes()), Decimal("0.00")),
         )

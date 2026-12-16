@@ -1,15 +1,19 @@
 """RG13, espace administrateur, persistance, configuration et architecture."""
 
 import ast
+import json
+import os
+from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
 
 import pytest
 from conftest import MDP, RACINE, connecter_admin, saisie
 
-from kampusbank.config.assemblage import Services
+from kampusbank.config.assemblage import Services, assembler
 from kampusbank.config.configuration import Configuration, charger_configuration
-from kampusbank.domaine.compte import CompteBancaire
+from kampusbank.config.installation import installer
+from kampusbank.domaine.compte import CompteBancaire, StatutCompte
 from kampusbank.domaine.exceptions import (
     AnnulationImpossibleError,
     ConfigurationError,
@@ -113,6 +117,53 @@ def test_fichier_corrompu(tmp_path: Path) -> None:
         DepotJSON(fichier)
 
 
+def test_solde_illisible(
+    compte: CompteBancaire, config: Configuration, tmp_path: Path
+) -> None:
+    contenu = json.loads(config.fichier_donnees.read_text(encoding="utf-8"))
+    contenu["comptes"][0]["solde"] = "abc"
+    fichier = tmp_path / "illisible.json"
+    fichier.write_text(json.dumps(contenu), encoding="utf-8")
+    with pytest.raises(PersistanceError):
+        DepotJSON(fichier)
+
+
+def test_fichier_verrouille_un_instant(
+    client: Services, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    original, echecs = os.replace, [1, 2]
+
+    def verrouille(source: Path, cible: Path) -> None:
+        if echecs:
+            echecs.pop()
+            raise PermissionError("verrouillé par l'antivirus")
+        original(source, cible)
+
+    monkeypatch.setattr(os, "replace", verrouille)
+    client.comptes.ouvrir("PEL")
+    assert echecs == []
+
+
+def test_premier_lancement_copie_la_demonstration(config: Configuration, tmp_path: Path) -> None:
+    installee = charger_configuration(installer(RACINE, tmp_path / "KampusBank"))
+    assert installee.donnees_initiales == tmp_path / "KampusBank" / "data" / "demo.json"
+    demo = replace(config, donnees_initiales=installee.donnees_initiales)
+    services = assembler(demo)
+    connecter_admin(services, config)
+    assert len(services.administration.clients()) == 5
+    identifiant = services.administration.comptes()[0].id
+    services.administration.bloquer(identifiant)
+    relance = assembler(demo)  # un second lancement ne doit rien écraser
+    connecter_admin(relance, config)
+    assert relance.administration.compte(identifiant).statut is StatutCompte.BLOQUE
+
+
+def test_demonstration_sans_donnees_reelles() -> None:
+    contenu = json.loads((RACINE / "data" / "demo.json").read_text(encoding="utf-8"))
+    domaines = {u["email"].split("@")[1] for u in contenu["users"]}
+    assert domaines == {"exemple.fr", "kampusbank.fr"}
+
+
 def test_configuration_absente(tmp_path: Path) -> None:
     with pytest.raises(ConfigurationError):
         charger_configuration(tmp_path / "absent.toml")
@@ -126,6 +177,8 @@ def test_configuration_absente(tmp_path: Path) -> None:
         ("service", ("tkinter", "json", "pymysql", "kampusbank.ihm",
                      "kampusbank.persistance.json_depot")),
         ("ihm", ("json", "pymysql", "kampusbank.persistance")),
+        ("documents", ("tkinter", "json", "pymysql", "kampusbank.ihm",
+                       "kampusbank.persistance")),
     ],
 )
 def test_ec1_decoupage_en_couches(dossier: str, interdits: tuple[str, ...]) -> None:

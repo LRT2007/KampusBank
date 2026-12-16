@@ -11,11 +11,12 @@ from kampusbank.domaine.exceptions import (
     MontantHorsLimitesError,
     VirementInvalideError,
 )
+from kampusbank.domaine.montants import euros
 from kampusbank.domaine.transaction import Transaction, TypeTransaction
 from kampusbank.domaine.validation import valider_montant
 from kampusbank.persistance.depot import Depot
 from kampusbank.service.comptes import CompteService
-from kampusbank.service.historique import filtrer
+from kampusbank.service.historique import filtrer, sans_annulations
 from kampusbank.service.securite import Session
 
 
@@ -80,7 +81,7 @@ class OperationService:
         """Virement vers un compte désigné par son IBAN."""
         source = self._comptes.mon_compte(source_id)
         destinataire = self._depot.compte_par_iban(iban.strip().upper())
-        if destinataire is None:
+        if destinataire is None or destinataire.est_cloture:
             raise IntrouvableError("Aucun compte ne correspond à cet IBAN.")
         self._executer_virement(source, destinataire, montant, libelle)
 
@@ -91,12 +92,23 @@ class OperationService:
         debut: str = "",
         fin: str = "",
     ) -> list[Transaction]:
-        """Historique filtré du client."""
+        """Historique filtré du client, comptes clôturés compris."""
         if compte_id is None:
-            ids = {c.id for c in self._comptes.mes_comptes()}
+            ids = {c.id for c in self._comptes.mes_comptes_et_clotures()}
         else:
             ids = {self._comptes.mon_compte(compte_id).id}
         return filtrer(self._depot.transactions(), ids, type_transaction, debut, fin)
+
+    def recu(self, transaction_id: int) -> tuple[Transaction, bool]:
+        """Opération du client connecté, et indication si elle a été annulée depuis."""
+        operation = next((t for t in self.historique() if t.id == transaction_id), None)
+        if operation is None:
+            raise IntrouvableError("Opération introuvable.")
+        valides = {t.id for t in sans_annulations(self._depot.transactions())}
+        annulee = operation.type is not TypeTransaction.ANNULATION and (
+            operation.id not in valides
+        )
+        return operation, annulee
 
     def _executer_virement(
         self,
@@ -129,9 +141,9 @@ class OperationService:
     ) -> Decimal:
         valeur = valider_montant(montant)
         if valeur < minimum:
-            raise MontantHorsLimitesError(f"Le montant minimum est de {minimum} €.")
+            raise MontantHorsLimitesError(f"Le montant minimum est de {euros(minimum)}.")
         if maximum is not None and valeur > maximum:
-            raise MontantHorsLimitesError(f"Le montant maximum est de {maximum} €.")
+            raise MontantHorsLimitesError(f"Le montant maximum est de {euros(maximum)}.")
         return valeur
 
     def _historiser(

@@ -97,12 +97,19 @@ class UtilisateurService:
         """Utilisateur connecté."""
         return self._session.utilisateur()
 
-    def modifier_profil(self, saisie: SaisiePersonnelle, nouveau_mot_de_passe: str = "") -> User:
-        """Modifie ses informations ; le mot de passe est facultatif."""
+    def modifier_profil(
+        self,
+        saisie: SaisiePersonnelle,
+        nouveau_mot_de_passe: str = "",
+        mot_de_passe_actuel: str = "",
+    ) -> User:
+        """Modifie ses informations ; changer de mot de passe exige l'actuel."""
         user = self._session.utilisateur()
         donnees = valider_donnees_personnelles(saisie)
         verifier_email_libre(self._depot, donnees.email, user.id)
         if nouveau_mot_de_passe:
+            if not self._hacheur.verifier(mot_de_passe_actuel, user.mot_de_passe_hash):
+                raise AuthentificationError("Le mot de passe actuel est incorrect.")
             valider_mot_de_passe(nouveau_mot_de_passe)
             user.mot_de_passe_hash = self._hacheur.hacher(nouveau_mot_de_passe)
         user.modifier(donnees)

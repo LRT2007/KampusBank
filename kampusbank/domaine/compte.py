@@ -8,8 +8,10 @@ from typing import Any, ClassVar
 
 from kampusbank.domaine.exceptions import (
     CompteBloqueError,
+    CompteClotureError,
     IntrouvableError,
     SoldeInsuffisantError,
+    SuppressionImpossibleError,
 )
 from kampusbank.domaine.validation import valider_montant
 
@@ -19,6 +21,12 @@ class StatutCompte(Enum):
 
     ACTIF = "ACTIF"
     BLOQUE = "BLOQUE"
+    CLOTURE = "CLOTURE"
+
+    @property
+    def libelle(self) -> str:
+        """Nom lisible de l'état."""
+        return {"ACTIF": "Actif", "BLOQUE": "Bloqué", "CLOTURE": "Clôturé"}[self.value]
 
 
 class CompteBancaire(ABC):
@@ -99,8 +107,18 @@ class CompteBancaire(ABC):
         """Code du type de compte."""
         return self.CODE
 
+    @property
+    def est_cloture(self) -> bool:
+        """Indique si le compte a été supprimé par son propriétaire."""
+        return self._statut is StatutCompte.CLOTURE
+
+    def _verifier_non_cloture(self) -> None:
+        if self.est_cloture:
+            raise CompteClotureError(f"Le compte {self._iban} est clôturé.")
+
     def verifier_actif(self) -> None:
-        """RG7 : un compte bloqué refuse toute transaction."""
+        """RG7 : un compte bloqué (ou clôturé) refuse toute transaction."""
+        self._verifier_non_cloture()
         if self._statut is StatutCompte.BLOQUE:
             raise CompteBloqueError(f"Le compte {self._iban} est bloqué.")
 
@@ -117,12 +135,27 @@ class CompteBancaire(ABC):
             raise SoldeInsuffisantError(f"Solde insuffisant sur le compte {self._iban}.")
         self._solde -= montant
 
+    def verifier_solde_nul(self) -> None:
+        """RG6 : seul un compte au solde nul peut être supprimé."""
+        if self._solde != 0:
+            raise SuppressionImpossibleError(
+                f"Le compte {self._iban} doit avoir un solde de 0,00 € pour être supprimé."
+            )
+
+    def cloturer(self) -> None:
+        """RG6 : ferme définitivement un compte actif et vide."""
+        self.verifier_actif()
+        self.verifier_solde_nul()
+        self._statut = StatutCompte.CLOTURE
+
     def bloquer(self) -> None:
         """Bloque le compte."""
+        self._verifier_non_cloture()
         self._statut = StatutCompte.BLOQUE
 
     def debloquer(self) -> None:
         """Réactive le compte."""
+        self._verifier_non_cloture()
         self._statut = StatutCompte.ACTIF
 
     @classmethod

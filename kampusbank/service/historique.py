@@ -8,6 +8,19 @@ from kampusbank.domaine.transaction import Transaction, TypeTransaction
 from kampusbank.domaine.validation import lire_date
 
 
+def sans_annulations(transactions: Iterable[Transaction]) -> list[Transaction]:
+    """Retire les annulations et les opérations qu'elles ont annulées."""
+    toutes = list(transactions)
+    annulees = {t.reference_id for t in toutes if t.type is TypeTransaction.ANNULATION}
+    return [
+        t
+        for t in toutes
+        if t.type is not TypeTransaction.ANNULATION
+        and t.id not in annulees
+        and (t.reference_id is None or t.reference_id not in annulees)
+    ]
+
+
 def filtrer(
     transactions: Iterable[Transaction],
     comptes_ids: set[int],

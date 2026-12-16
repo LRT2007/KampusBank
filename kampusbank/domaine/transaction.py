@@ -15,6 +15,17 @@ class TypeTransaction(Enum):
     VIREMENT_RECU = "VIREMENT_RECU"
     ANNULATION = "ANNULATION"
 
+    @property
+    def libelle(self) -> str:
+        """Nom lisible du type d'opération."""
+        return {
+            "DEPOT": "Dépôt",
+            "RETRAIT": "Retrait",
+            "VIREMENT_EMIS": "Virement émis",
+            "VIREMENT_RECU": "Virement reçu",
+            "ANNULATION": "Annulation",
+        }[self.value]
+
 
 @dataclass(frozen=True)
 class Transaction:
@@ -40,3 +51,16 @@ class Transaction:
         if self.type is TypeTransaction.VIREMENT_RECU:
             return self.compte_destinataire_id == compte_id
         return compte_id in (self.compte_source_id, self.compte_destinataire_id)
+
+    def effet(self, comptes: set[int]) -> Decimal:
+        """Variation du solde total de ces comptes due à cette ligne d'historique."""
+        effet = Decimal("0.00")
+        if self.compte_destinataire_id in comptes and (
+            self.type is not TypeTransaction.VIREMENT_EMIS
+        ):
+            effet += self.montant
+        if self.compte_source_id in comptes and (
+            self.type is not TypeTransaction.VIREMENT_RECU
+        ):
+            effet -= self.montant
+        return effet
