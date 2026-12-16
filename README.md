@@ -3,6 +3,8 @@
 Application de bureau pour gérer les comptes d'une banque fictive. Les clients déposent, retirent
 et virent de l'argent. L'administrateur supervise les clients et les comptes.
 
+Chacun peut enregistrer ses documents en PDF.
+
 Écrite en Python avec Tkinter. Les données sont dans un fichier JSON ou, au choix, dans MySQL.
 
 ![Espace client : tableau de bord](docs/captures/client_tableau_de_bord.png)
@@ -11,7 +13,8 @@ et virent de l'argent. L'administrateur supervise les clients et les comptes.
 
 ### Avec l'exécutable (Windows, sans rien installer)
 
-Double-cliquez sur `KampusBank.exe`. L'ouverture prend quelques secondes.
+Téléchargez `KampusBank.exe` depuis la page
+[Releases](https://github.com/LRT2007/KampusBank/releases), puis double-cliquez dessus. L'ouverture prend quelques secondes.
 
 Le fichier n'est pas signé : Windows peut afficher « Windows a protégé votre ordinateur ». Cliquez
 sur **Informations complémentaires**, puis sur **Exécuter quand même**.
@@ -44,7 +47,7 @@ Lancez ces commandes depuis la racine du projet.
 ## Se connecter
 
 Au premier lancement, l'application copie un jeu de démonstration : 1 administrateur, 5 clients,
-10 comptes et 33 transactions.
+10 comptes et 180 transactions sur six mois.
 
 | Rôle | Email | Mot de passe |
 |---|---|---|
@@ -66,9 +69,27 @@ l'administrateur dans la page **Mon profil**.
 | Déposer, retirer, virer entre ses comptes ou vers un IBAN | Bloquer ou débloquer un compte |
 | Consulter et filtrer son historique | Consulter l'historique de chaque compte |
 | Supprimer un compte vide, sans perdre son historique | Annuler la dernière opération d'un compte |
-| Modifier son profil et son mot de passe | Consulter les statistiques |
+| Modifier son profil et son mot de passe | Suivre l'activité avec quatre graphiques |
+| Enregistrer ses documents en PDF | Enregistrer des listes et un rapport en PDF |
 
-![Espace administrateur : comptes et historique](docs/captures/admin_comptes.png)
+![Espace administrateur : statistiques et graphiques](docs/captures/admin_statistiques.png)
+
+### Documents PDF
+
+| Espace | Page | Bouton | Contenu |
+|---|---|---|---|
+| Client | Tableau de bord | **Bilan PDF** | Solde total, comptes, courbe et dernières opérations |
+| Client | Mes comptes | **Télécharger le RIB** | Titulaire et IBAN du compte choisi |
+| Client | Historique | **Reçu PDF** | L'opération choisie |
+| Client | Historique | **Relevé PDF** | Les opérations affichées, avec les filtres en cours |
+| Administrateur | Clients | **Liste PDF** | Les clients affichés |
+| Administrateur | Clients | **PDF** | La fiche du client choisi |
+| Administrateur | Comptes | **Liste PDF** | Les comptes affichés |
+| Administrateur | Comptes | **Relevé PDF** | L'historique du compte choisi |
+| Administrateur | Statistiques | **Rapport PDF** | Chiffres clés et graphiques |
+
+L'application demande où enregistrer le fichier, puis l'ouvre. Ces documents contiennent des
+informations personnelles : ne les publiez pas avec le code.
 
 ## Données
 
@@ -113,7 +134,7 @@ Avec l'environnement activé (`.venv\Scripts\Activate.ps1` sous Windows, `source
 ailleurs) :
 
 ```bash
-pytest          # 73 tests, dont 3 parcours dans la vraie interface
+pytest          # 86 tests, dont 9 sur l'interface
 mypy            # types, en mode strict
 ruff check .    # style PEP 8
 ```
@@ -137,6 +158,7 @@ kampusbank/
   domaine/       comptes, utilisateurs, transactions, validation, exceptions
   service/       règles de gestion et contrôle d'accès
   persistance/   contrat Depot, versions JSON et MySQL
+  documents/     modèles des PDF (bibliothèque fpdf2)
   ihm/           vues et contrôleurs Tkinter (MVC)
   config/        lecture du TOML, assemblage et dossier de données
 tests/           tests automatisés

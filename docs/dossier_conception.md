@@ -8,7 +8,7 @@ lang: fr
 
 KampusBank est une application de bureau écrite en Python 3.12. Elle propose un espace client
 (comptes, dépôts, retraits, virements, historique, profil) et un espace administrateur (clients,
-comptes, blocage, annulation, statistiques). Les données sont enregistrées dans un fichier JSON
+comptes, blocage, annulation, statistiques). Chaque espace propose des documents PDF. Les données sont enregistrées dans un fichier JSON
 ou, au choix, dans une base MySQL.
 
 L'idée directrice est que chaque décision n'a qu'un seul endroit : une règle bancaire est dans le
@@ -47,7 +47,8 @@ Les diagrammes sont regroupés à la fin du dossier (partie 5) :
 | `domaine` | `User`, comptes, `Transaction`, validation, exceptions | rien d'autre |
 | `service` | cas d'utilisation et règles de gestion | domaine, abstraction `Depot` |
 | `persistance` | `Depot`, `DepotJSON`, `DepotMySQL` | domaine |
-| `ihm` | vues et contrôleurs | services (et types du domaine) |
+| `documents` | mise en page des PDF | domaine, résultats des services |
+| `ihm` | vues et contrôleurs | services, documents (et types du domaine) |
 | `config` | lecture du TOML, assemblage | toutes les couches sauf l'interface |
 
 Le domaine n'importe ni `tkinter` ni `json`. Les services ne connaissent que la classe abstraite
@@ -192,6 +193,17 @@ suivi par Git : les données saisies par de vrais utilisateurs ne sont donc pas 
 polices et les coins arrondis sont définis à un seul endroit : la classe `Theme` de
 `ihm/vues/style.py`.
 
+**Graphiques.** `StatistiqueService.activite` calcule les chiffres : six derniers mois, total des
+soldes jour par jour, comptes par type et plus gros soldes. Les opérations annulées ne comptent pas
+dans les dépôts et les retraits. Les graphiques (`ihm/vues/graphiques.py`) sont dessinés sur un
+`Canvas` Tkinter, sans bibliothèque supplémentaire ; le survol affiche la valeur exacte.
+
+**Documents PDF.** Le contrôleur `ihm/controleurs/export.py` demande les données aux services, donc
+avec les mêmes contrôles d'accès que l'écran. Il les passe à une fonction de
+`documents/modeles.py`, qui renvoie un document sans savoir où il sera enregistré. Les en-têtes, les
+tableaux et les pieds de page sont communs à tous les modèles (classe `Document`). fpdf2 n'est
+chargé qu'au premier export, pour ne pas ralentir le démarrage.
+
 Masquer un écran ne suffit pas à protéger une fonction : le contrôle d'accès (RG2) est fait dans
 les services par `Session.exiger_client` et `Session.exiger_admin`. Un client ne peut agir que
 sur ses propres comptes (`CompteService.mon_compte`). Changer de mot de passe exige le mot de passe
@@ -204,7 +216,8 @@ actuel.
 | `tests/test_authentification.py` | RG1 à RG3, RG14 à RG16, profil |
 | `tests/test_operations.py` | RG4 à RG12, RG17, encapsulation |
 | `tests/test_administration.py` | RG13, recherche, persistance, configuration, couches |
-| `tests/test_ihm.py` | parcours dans la vraie interface : connexion, dépôt, profil |
+| `tests/test_documents.py` | contenu des PDF, reçus, chiffres des graphiques |
+| `tests/test_ihm.py` | parcours dans la vraie interface : connexion, dépôt, profil, export |
 
 Chaque test utilise son propre dossier `tmp_path` : le vrai fichier de données n'est jamais
 touché et les tests sont indépendants. L'horloge est simulée et le coût bcrypt réduit pour une
@@ -244,7 +257,9 @@ Le cahier des charges laisse certains points ouverts. Voici les décisions prise
   la même base MySQL, il faudrait verrouiller les lignes (`SELECT ... FOR UPDATE`).
 - Les recherches chargent toutes les données en mémoire : suffisant pour ce volume, à remplacer
   par des requêtes ciblées pour une grande base.
-- Évolutions envisageables : export des relevés, plafonds par type de compte, changement
+- Les PDF utilisent les polices standard : un caractère qu'elles ne contiennent pas (un nom en
+  arabe ou en chinois, par exemple) est remplacé par « ? ».
+- Évolutions envisageables : plafonds par type de compte, changement
   obligatoire du mot de passe administrateur.
 
 # 5. Diagrammes UML

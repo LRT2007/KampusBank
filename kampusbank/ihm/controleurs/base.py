@@ -24,24 +24,12 @@ from kampusbank.ihm.vues.tableau import Cellule
 from kampusbank.ihm.vues.visuels import FicheCompte
 from kampusbank.service.utilisateurs import UtilisateurService
 
-LIBELLES_TYPES = {
-    TypeTransaction.DEPOT: "Dépôt",
-    TypeTransaction.RETRAIT: "Retrait",
-    TypeTransaction.VIREMENT_EMIS: "Virement émis",
-    TypeTransaction.VIREMENT_RECU: "Virement reçu",
-    TypeTransaction.ANNULATION: "Annulation",
-}
 ICONES_TYPES = {
     TypeTransaction.DEPOT: "depot",
     TypeTransaction.RETRAIT: "retrait",
     TypeTransaction.VIREMENT_EMIS: "emis",
     TypeTransaction.VIREMENT_RECU: "recu",
     TypeTransaction.ANNULATION: "annuler",
-}
-LIBELLES_STATUTS = {
-    StatutCompte.ACTIF: "Actif",
-    StatutCompte.BLOQUE: "Bloqué",
-    StatutCompte.CLOTURE: "Clôturé",
 }
 COULEURS_STATUTS = {
     StatutCompte.ACTIF: (VERT, VERT_PALE),
@@ -98,7 +86,7 @@ def fiche_compte(compte: CompteBancaire, titulaire: str = "") -> FicheCompte:
         type=compte.libelle_type,
         iban=compte.iban,
         solde=compte.solde,
-        statut=LIBELLES_STATUTS[compte.statut],
+        statut=compte.statut.libelle,
         actif=compte.statut is StatutCompte.ACTIF,
         ouvert_le=f"{compte.date_creation:%d/%m/%Y}",
         titulaire=titulaire,
@@ -118,7 +106,7 @@ def cellules_compte(compte: CompteBancaire) -> tuple[Cellule, ...]:
 
 def _cellule_operation(transaction: Transaction, avec_date: bool) -> Cellule:
     """Case principale : le libellé saisi, ou à défaut le type d'opération."""
-    type_operation = LIBELLES_TYPES[transaction.type]
+    type_operation = transaction.type.libelle
     details = [type_operation] if transaction.libelle else []
     if avec_date:
         details.insert(0, f"{transaction.date:%d/%m/%Y}")

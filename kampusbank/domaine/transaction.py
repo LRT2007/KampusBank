@@ -15,6 +15,17 @@ class TypeTransaction(Enum):
     VIREMENT_RECU = "VIREMENT_RECU"
     ANNULATION = "ANNULATION"
 
+    @property
+    def libelle(self) -> str:
+        """Nom lisible du type d'opération."""
+        return {
+            "DEPOT": "Dépôt",
+            "RETRAIT": "Retrait",
+            "VIREMENT_EMIS": "Virement émis",
+            "VIREMENT_RECU": "Virement reçu",
+            "ANNULATION": "Annulation",
+        }[self.value]
+
 
 @dataclass(frozen=True)
 class Transaction:

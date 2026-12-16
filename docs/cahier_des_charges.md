@@ -21,9 +21,10 @@ L'application doit répondre à trois attentes :
 | Inscription, connexion et profil | Cartes bancaires et chéquiers |
 | Compte courant, Livret A et PEL | Calcul d'intérêts, découvert autorisé et crédits |
 | Dépôts, retraits et virements entre comptes KampusBank | Virements vers d'autres banques |
-| Historique et filtres | Export de relevés |
-| Espace administrateur et statistiques | Application web ou mobile |
-| Données dans un fichier JSON ou une base MySQL | Utilisation simultanée par plusieurs postes |
+| Historique et filtres | Application web ou mobile |
+| Espace administrateur, statistiques et graphiques | Utilisation simultanée par plusieurs postes |
+| Documents PDF : relevés, RIB, reçus, listes et rapport | Envoi des documents par email |
+| Données dans un fichier JSON ou une base MySQL | Documents ayant une valeur légale |
 
 # 3. Acteurs
 
@@ -32,7 +33,7 @@ L'application doit répondre à trois attentes :
 | Client | Personne qui s'inscrit, puis se connecte pour gérer ses propres comptes et son profil. |
 | Administrateur | Personne qui supervise les clients et les comptes, sans faire d'opération à leur place. |
 
-Le client et l'administrateur se connectent, se déconnectent et modifient leur profil de la même façon. Sauf pour s'inscrire, il faut être connecté (RG2).
+Le client et l'administrateur se connectent, se déconnectent et modifient leur profil de la même façon. Chacun peut aussi exporter ses documents en PDF. Sauf pour s'inscrire, il faut être connecté (RG2).
 
 Dans le diagramme, les bulles bleues sont les actions lancées par un acteur. Les bulles rouges en dépendent : `<<include>>` indique une étape toujours exécutée, `<<extend>>` une action facultative.
 
@@ -71,7 +72,17 @@ Dans le diagramme, les bulles bleues sont les actions lancées par un acteur. Le
 | BF15 | Consulter tous les comptes et leur historique | RG12 |
 | BF16 | Bloquer ou débloquer un compte | RG7 |
 | BF17 | Annuler la dernière opération d'un compte | RG13 |
-| BF18 | Voir le nombre de clients, le nombre de comptes et la somme des dépôts | RG2 |
+| BF18 | Voir le nombre de clients, le nombre de comptes, le total des soldes et la somme des dépôts | RG2 |
+| BF19 | Suivre l'activité avec des graphiques : dépôts et retraits par mois, total des soldes dans le temps, comptes par type, plus gros soldes | RG2 |
+
+## 4.4 Documents PDF
+
+| N° | Besoin | Règles |
+|---|---|---|
+| BF20 | Client : enregistrer son bilan, le RIB d'un compte, le reçu d'une opération et un relevé d'opérations | RG2 |
+| BF21 | Administrateur : enregistrer la liste des clients, la fiche d'un client, la liste des comptes, le relevé d'un compte et un rapport d'activité | RG2 |
+
+Les relevés du client et les listes reprennent ce qui est affiché : les filtres et la recherche en cours s'appliquent. L'utilisateur choisit où enregistrer le fichier. Chaque document rappelle que la banque est fictive.
 
 # 5. Règles de gestion
 
@@ -131,7 +142,7 @@ Ces données sont personnelles. Le fichier de travail ne doit jamais être publi
 
 | N° | Exigence |
 |---|---|
-| EC1 | Le code est découpé en couches : domaine, services, persistance et interface. |
+| EC1 | Le code est découpé en couches : domaine, services, persistance, documents et interface. |
 | EC2 | Ajouter un type de compte ne demande pas de modifier le code existant. |
 | EC3 | Le solde ne peut être modifié que par un crédit ou un débit contrôlé. |
 | EC4 | Chaque erreur métier a son exception et un message compréhensible. |
@@ -146,7 +157,7 @@ Ces données sont personnelles. Le fichier de travail ne doit jamais être publi
 
 - **Langage** : Python 3.12 ou plus récent.
 - **Interface** : Tkinter, fourni avec Python.
-- **Bibliothèque obligatoire** : bcrypt. PyMySQL ne sert que pour l'option MySQL.
+- **Bibliothèques obligatoires** : bcrypt pour les mots de passe et fpdf2 pour les PDF. PyMySQL ne sert que pour l'option MySQL.
 - **Systèmes** : Windows, macOS et Linux.
 - **Utilisation** : un seul utilisateur à la fois.
 - **Montants** : calculs décimaux exacts, jamais de nombres à virgule flottante.
@@ -179,4 +190,6 @@ L'application est acceptée si chaque vérification ci-dessous réussit.
 | R8 | Annuler un virement | Les deux soldes sont rétablis |
 | R9 | Changer de mot de passe avec un mauvais mot de passe actuel | Refus, aucune modification |
 | R10 | Fermer puis relancer l'application | Toutes les données sont retrouvées |
-| R11 | Lancer `pytest`, `mypy` et `ruff check .` | Aucune erreur |
+| R11 | Filtrer l'historique, puis enregistrer le relevé en PDF | Le PDF contient les opérations affichées, et seulement celles-là |
+| R12 | Ouvrir les statistiques après un dépôt | Le total des soldes et les graphiques tiennent compte du dépôt |
+| R13 | Lancer `pytest`, `mypy` et `ruff check .` | Aucune erreur |

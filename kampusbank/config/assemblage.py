@@ -13,6 +13,7 @@ from kampusbank.service.administration import AdministrationService
 from kampusbank.service.comptes import CompteService
 from kampusbank.service.operations import OperationService
 from kampusbank.service.securite import Hacheur, Session
+from kampusbank.service.statistiques import StatistiqueService
 from kampusbank.service.utilisateurs import UtilisateurService
 
 
@@ -24,6 +25,8 @@ class Services:
     comptes: CompteService
     operations: OperationService
     administration: AdministrationService
+    statistiques: StatistiqueService
+    horloge: Callable[[], datetime]
 
 
 def _copier_donnees_initiales(config: Configuration) -> None:
@@ -72,4 +75,6 @@ def assembler(
         comptes=comptes,
         operations=OperationService(depot, session, comptes, horloge, config.limites),
         administration=AdministrationService(depot, session, horloge),
+        statistiques=StatistiqueService(depot, session),
+        horloge=horloge,
     )

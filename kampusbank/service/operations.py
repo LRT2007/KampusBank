@@ -16,7 +16,7 @@ from kampusbank.domaine.transaction import Transaction, TypeTransaction
 from kampusbank.domaine.validation import valider_montant
 from kampusbank.persistance.depot import Depot
 from kampusbank.service.comptes import CompteService
-from kampusbank.service.historique import filtrer
+from kampusbank.service.historique import filtrer, sans_annulations
 from kampusbank.service.securite import Session
 
 
@@ -98,6 +98,17 @@ class OperationService:
         else:
             ids = {self._comptes.mon_compte(compte_id).id}
         return filtrer(self._depot.transactions(), ids, type_transaction, debut, fin)
+
+    def recu(self, transaction_id: int) -> tuple[Transaction, bool]:
+        """Opération du client connecté, et indication si elle a été annulée depuis."""
+        operation = next((t for t in self.historique() if t.id == transaction_id), None)
+        if operation is None:
+            raise IntrouvableError("Opération introuvable.")
+        valides = {t.id for t in sans_annulations(self._depot.transactions())}
+        annulee = operation.type is not TypeTransaction.ANNULATION and (
+            operation.id not in valides
+        )
+        return operation, annulee
 
     def _executer_virement(
         self,

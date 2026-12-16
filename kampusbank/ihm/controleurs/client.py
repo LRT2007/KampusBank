@@ -3,6 +3,7 @@
 import tkinter as tk
 from collections.abc import Callable
 from decimal import Decimal
+from functools import partial
 
 from kampusbank.config.assemblage import Services
 from kampusbank.domaine.exceptions import ValidationError
@@ -10,7 +11,6 @@ from kampusbank.domaine.montants import euros
 from kampusbank.domaine.transaction import Transaction, TypeTransaction
 from kampusbank.domaine.validation import valider_montant
 from kampusbank.ihm.controleurs.base import (
-    LIBELLES_TYPES,
     cellules_compte,
     enregistrer_profil,
     fiche_compte,
@@ -20,7 +20,7 @@ from kampusbank.ihm.controleurs.base import (
     valeurs_personnelles,
 )
 from kampusbank.ihm.vues.client import VueClient
-from kampusbank.ihm.vues.visuels import PointSolde
+from kampusbank.ihm.vues.graphiques import PointSolde
 
 OPERATIONS_RECENTES = 8
 PALIERS_COURBE = 12
@@ -30,6 +30,18 @@ def _identifiant(valeur: str | int | None) -> int:
     if valeur is None or valeur == "":
         raise ValidationError("Veuillez d'abord sélectionner un compte.")
     return int(valeur)
+
+
+def filtres(vue: VueClient) -> tuple[int | None, TypeTransaction | None, str, str]:
+    """Filtres choisis sur la page Historique."""
+    compte, type_choisi = vue.filtre_compte.cle(), vue.filtre_type.cle()
+    periode = vue.periode.valeurs()
+    return (
+        int(compte) if compte else None,
+        TypeTransaction[type_choisi] if type_choisi else None,
+        periode["debut"],
+        periode["fin"],
+    )
 
 
 def points_solde(
@@ -45,7 +57,7 @@ def points_solde(
             continue
         points.append(PointSolde(
             f"{operation.date:%d/%m/%Y}",
-            operation.libelle or LIBELLES_TYPES[operation.type],
+            operation.libelle or operation.type.libelle,
             total,
         ))
         total -= operation.effet(comptes)
@@ -67,12 +79,14 @@ class ControleurClient:
         for nom in ("copier", "historique", "supprimer", "ouvrir", "deposer", "retirer",
                     "virer", "virer_iban", "filtrer", "effacer_filtres", "profil"):
             actions[nom] = self._action(getattr(self, f"_{nom}"))
+        for nom in ("bilan", "rib", "recu", "releve"):
+            actions[nom] = self._action(partial(self._exporter, nom))
         self._prete = False
         self.vue = VueClient(
             parent,
             actions,
             services.comptes.types_disponibles(),
-            {"": "Tous les types", **{t.name: LIBELLES_TYPES[t] for t in TypeTransaction}},
+            {"": "Tous les types", **{t.name: t.libelle for t in TypeTransaction}},
         )
         self._prete = True
         self.rafraichir()
@@ -227,18 +241,22 @@ class ControleurClient:
         )
         self._terminer("Virement effectué.")
 
-    # --- historique et profil ---
+    # --- historique, documents et profil ---
+
+    def _exporter(self, document: str) -> None:
+        # Import tardif : la bibliothèque PDF met plus d'une seconde à se charger.
+        from kampusbank.ihm.controleurs.export import ExportClient
+
+        self.vue.configure(cursor="watch")
+        self.vue.update_idletasks()
+        try:
+            ExportClient(self._services, self.vue).exporter(document)
+        finally:
+            self.vue.configure(cursor="")
 
     def _filtrer(self) -> None:
         compte = self.vue.filtre_compte.cle()
-        type_choisi = self.vue.filtre_type.cle()
-        periode = self.vue.periode.valeurs()
-        transactions = self._services.operations.historique(
-            int(compte) if compte else None,
-            TypeTransaction[type_choisi] if type_choisi else None,
-            periode["debut"],
-            periode["fin"],
-        )
+        transactions = self._services.operations.historique(*filtres(self.vue))
         ibans = {c.id: c.iban for c in self._services.comptes.mes_comptes_et_clotures()}
         vus = {int(compte)} if compte else set(ibans)
         self.vue.historique.remplir(

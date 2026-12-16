@@ -177,6 +177,8 @@ def test_configuration_absente(tmp_path: Path) -> None:
         ("service", ("tkinter", "json", "pymysql", "kampusbank.ihm",
                      "kampusbank.persistance.json_depot")),
         ("ihm", ("json", "pymysql", "kampusbank.persistance")),
+        ("documents", ("tkinter", "json", "pymysql", "kampusbank.ihm",
+                       "kampusbank.persistance")),
     ],
 )
 def test_ec1_decoupage_en_couches(dossier: str, interdits: tuple[str, ...]) -> None:

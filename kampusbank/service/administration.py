@@ -11,7 +11,7 @@ from kampusbank.domaine.transaction import Transaction, TypeTransaction
 from kampusbank.domaine.user import User
 from kampusbank.domaine.validation import SaisiePersonnelle, valider_donnees_personnelles
 from kampusbank.persistance.depot import Depot
-from kampusbank.service.historique import filtrer
+from kampusbank.service.historique import filtrer, sans_annulations
 from kampusbank.service.securite import Session
 from kampusbank.service.utilisateurs import verifier_email_libre
 
@@ -23,6 +23,7 @@ class Statistiques:
     nombre_clients: int
     nombre_comptes: int
     total_depots: Decimal
+    total_soldes: Decimal
 
 
 class AdministrationService:
@@ -166,19 +167,16 @@ class AdministrationService:
     def statistiques(self) -> Statistiques:
         """Exclut les comptes clôturés et les dépôts annulés."""
         self._session.exiger_admin()
-        transactions = self._depot.transactions()
-        annulees = {
-            t.reference_id for t in transactions if t.type is TypeTransaction.ANNULATION
-        }
         return Statistiques(
             nombre_clients=len(self.clients()),
             nombre_comptes=sum(not c.est_cloture for c in self._depot.comptes()),
             total_depots=sum(
                 (
                     t.montant
-                    for t in transactions
-                    if t.type is TypeTransaction.DEPOT and t.id not in annulees
+                    for t in sans_annulations(self._depot.transactions())
+                    if t.type is TypeTransaction.DEPOT
                 ),
                 Decimal("0.00"),
             ),
+            total_soldes=sum((c.solde for c in self._depot.comptes()), Decimal("0.00")),
         )

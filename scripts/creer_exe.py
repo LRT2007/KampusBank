@@ -16,6 +16,8 @@ def main() -> None:
         "--icon", str(RACINE / "scripts" / "kampusbank.ico"),
         "--add-data", f"{RACINE / 'kampusbank.toml'}{os.pathsep}.",
         "--add-data", f"{RACINE / 'data' / 'demo.json'}{os.pathsep}data",
+        # Formats d'image chargés avec fpdf2, dont aucun PDF ne se sert : 4 Mo de moins.
+        "--exclude-module", "PIL._avif", "--exclude-module", "PIL._webp",
         "--paths", str(RACINE),
         "--distpath", str(RACINE / "dist"),
         "--workpath", str(RACINE / "build"),

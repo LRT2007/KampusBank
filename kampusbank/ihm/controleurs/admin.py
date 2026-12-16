@@ -3,9 +3,10 @@
 import tkinter as tk
 from collections.abc import Callable
 from decimal import Decimal
+from functools import partial
 
 from kampusbank.config.assemblage import Services
-from kampusbank.domaine.compte import CompteBancaire, StatutCompte
+from kampusbank.domaine.compte import StatutCompte
 from kampusbank.domaine.exceptions import ValidationError
 from kampusbank.domaine.montants import euros
 from kampusbank.domaine.user import User
@@ -19,8 +20,10 @@ from kampusbank.ihm.controleurs.base import (
     valeurs_personnelles,
 )
 from kampusbank.ihm.vues.admin import DialogueClient, VueAdmin
+from kampusbank.ihm.vues.graphiques import BarresMois, Part, PointSolde
+from kampusbank.ihm.vues.style import BLEU
 from kampusbank.ihm.vues.tableau import Cellule
-from kampusbank.ihm.vues.visuels import COULEURS_COMPTES, Part
+from kampusbank.ihm.vues.visuels import COULEURS_COMPTES
 
 
 def _selection(identifiant: int | None, quoi: str) -> int:
@@ -39,6 +42,7 @@ class ControleurAdmin:
     def __init__(
         self, parent: tk.Misc, services: Services, deconnecter: Callable[[], None]
     ) -> None:
+        self._services = services
         self._admin = services.administration
         self._utilisateurs = services.utilisateurs
         self._types = services.comptes.types_disponibles()
@@ -52,6 +56,8 @@ class ControleurAdmin:
                     "supprimer_client", "tous_comptes", "bloquer", "debloquer", "annuler",
                     "profil"):
             actions[nom] = self._action(getattr(self, f"_{nom}"))
+        for nom in ("liste_clients", "fiche_client", "liste_comptes", "releve", "rapport"):
+            actions[nom] = self._action(partial(self._exporter, nom))
         self.vue = VueAdmin(parent, actions)
         self._tous_clients()
         self._rafraichir_comptes()
@@ -62,6 +68,17 @@ class ControleurAdmin:
             proteger(self.vue, methode)
 
         return executer
+
+    def _exporter(self, document: str) -> None:
+        # Import tardif : la bibliothèque PDF met plus d'une seconde à se charger.
+        from kampusbank.ihm.controleurs.export import ExportAdmin
+
+        self.vue.configure(cursor="watch")
+        self.vue.update_idletasks()
+        try:
+            ExportAdmin(self._services, self.vue).exporter(document)
+        finally:
+            self.vue.configure(cursor="")
 
     # --- profil ---
 
@@ -226,14 +243,23 @@ class ControleurAdmin:
     def _rafraichir_statistiques(self) -> None:
         s = self._admin.statistiques()
         self.vue.statistiques.definir(
-            str(s.nombre_clients), str(s.nombre_comptes), euros(s.total_depots)
+            str(s.nombre_clients), str(s.nombre_comptes), euros(s.total_soldes),
+            euros(s.total_depots),
         )
-        ouverts: list[CompteBancaire] = [c for c in self._admin.comptes() if not c.est_cloture]
-        parts = []
-        for code, libelle in self._types.items():
-            comptes = [c for c in ouverts if c.type == code]
-            solde = sum((c.solde for c in comptes), Decimal(0))
-            parts.append(Part(
-                libelle, len(comptes), f"{euros(solde)} au total", COULEURS_COMPTES[code]
-            ))
-        self.vue.repartition.definir(parts)
+        activite = self._services.statistiques.activite()
+        self.vue.barres.definir([
+            BarresMois(f"{m.debut:%m/%Y}", m.depots, m.retraits) for m in activite.mois
+        ])
+        self.vue.courbe.definir([
+            PointSolde(f"{jour:%d/%m/%Y}", "Total des soldes", total)
+            for jour, total in activite.totaux
+        ])
+        self.vue.types.definir([
+            Part(self._types[t.code], Decimal(t.nombre), str(t.nombre), euros(t.solde),
+                 COULEURS_COMPTES[t.code])
+            for t in activite.types
+        ])
+        self.vue.gros_soldes.definir([
+            Part(client.nom_complet, solde, euros(solde), "", BLEU)
+            for client, solde in activite.clients
+        ])

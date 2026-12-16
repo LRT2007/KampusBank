@@ -4,6 +4,7 @@ import time
 import tkinter as tk
 from collections.abc import Iterator
 from decimal import Decimal
+from pathlib import Path
 from tkinter import ttk
 
 import pytest
@@ -14,6 +15,7 @@ from kampusbank.config.configuration import Configuration
 from kampusbank.domaine.compte import CompteBancaire
 from kampusbank.domaine.montants import euros
 from kampusbank.ihm.application import Application
+from kampusbank.ihm.controleurs import export
 from kampusbank.ihm.controleurs.client import points_solde
 from kampusbank.ihm.vues.accueil import VueConnexion
 from kampusbank.ihm.vues.admin import VueAdmin
@@ -166,3 +168,46 @@ def test_tableau_au_clavier(compte: CompteBancaire, application: Application) ->
     toile.event_generate("<Down>")
     application.update()
     assert vue.comptes.selection() not in (None, compte.id)
+
+
+def test_export_depuis_l_interface(
+    compte: CompteBancaire,
+    application: Application,
+    messages: list[str],
+    config: Configuration,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ouverts: list[str] = []
+    monkeypatch.setattr(export, "ouvrir", lambda chemin: ouverts.append(chemin.name))
+    monkeypatch.setattr(Vue, "choisir_pdf", lambda _vue, nom: tmp_path / nom)
+    se_connecter(application, "alice@exemple.fr", MDP)
+    for bouton in ("Bilan PDF", "Télécharger le RIB", "Reçu PDF", "Relevé PDF"):
+        cliquer(application, bouton)
+    assert isinstance(application.vue, VueClient)
+    cliquer(application, "Déconnexion")
+    se_connecter(application, config.admin.email, config.admin_mot_de_passe)
+    assert isinstance(application.vue, VueAdmin)
+    for bouton in ("Liste PDF", "PDF", "Relevé PDF", "Rapport PDF"):
+        cliquer(application, bouton)
+    assert len(ouverts) == len(set(ouverts)) == 8
+    for nom in ouverts:
+        assert (tmp_path / nom).read_bytes().startswith(b"%PDF")
+    assert all(m.startswith("PDF enregistré") for m in messages)
+
+
+def test_export_abandonne_ou_impossible(
+    compte: CompteBancaire,
+    application: Application,
+    messages: list[str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(export, "ouvrir", lambda _chemin: pytest.fail("rien à ouvrir"))
+    se_connecter(application, "alice@exemple.fr", MDP)
+    monkeypatch.setattr(Vue, "choisir_pdf", lambda _vue, _nom: None)
+    cliquer(application, "Bilan PDF")
+    assert messages == []
+    monkeypatch.setattr(Vue, "choisir_pdf", lambda _vue, nom: tmp_path / "absent" / nom)
+    cliquer(application, "Bilan PDF")
+    assert messages[0].startswith("Impossible d'enregistrer")

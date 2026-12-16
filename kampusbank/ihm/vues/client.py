@@ -16,13 +16,14 @@ from kampusbank.ihm.vues.composants import (
     barre_filtres,
     bouton,
     carte,
+    entete_carte,
 )
+from kampusbank.ihm.vues.graphiques import CourbeSolde
 from kampusbank.ihm.vues.style import px
 from kampusbank.ihm.vues.tableau import Colonne, Tableau
 from kampusbank.ihm.vues.visuels import (
     GRANDE_CARTE,
     CarteCompte,
-    CourbeSolde,
     FicheCompte,
     RangeeComptes,
 )
@@ -81,6 +82,9 @@ class VueClient(Vue):
         page = self.menu.ajouter("Tableau de bord", "Voici l'état de vos comptes.", "accueil")
         self.titre = page.titre
         bouton(
+            page.actions, "Bilan PDF", self._actions["bilan"], "PageDiscret.TButton", "document"
+        ).pack(side="left", padx=(0, px(self, 8)))
+        bouton(
             page.actions, "Faire un dépôt", lambda: self.preparer_operation("depot"),
             "PageDiscret.TButton", "depot",
         ).pack(side="left", padx=(0, px(self, 8)))
@@ -115,15 +119,15 @@ class VueClient(Vue):
             evolution, text="Un palier par opération, de la plus ancienne à la plus récente.",
             style="Discret.TLabel",
         ).pack(anchor="w", pady=(0, px(self, 10)))
-        self.courbe = CourbeSolde(evolution)
+        self.courbe = CourbeSolde(
+            evolution, "La courbe apparaîtra après votre première opération."
+        )
         self.courbe.pack(fill="both", expand=True)
         dernieres = carte(bas)
         dernieres.grid(row=0, column=1, sticky="nsew")
-        entete = ttk.Frame(dernieres, style="Blanc.TFrame")
-        entete.pack(fill="x")
-        ttk.Label(entete, text="Dernières opérations", style="Section.TLabel").pack(side="left")
         bouton(
-            entete, "Tout voir", lambda: self.menu.montrer("Historique"), "Lien.TButton"
+            entete_carte(dernieres, "Dernières opérations"), "Tout voir",
+            lambda: self.menu.montrer("Historique"), "Lien.TButton",
         ).pack(side="right")
         self.dernieres = Tableau(
             dernieres, COLONNES_DERNIERES, "Vos opérations s'afficheront ici."
@@ -165,6 +169,7 @@ class VueClient(Vue):
         self.detail_compte.pack(fill="x", pady=(px(self, 12), px(self, 4)))
         for texte, action, style, image in (
             ("Copier l'IBAN", "copier", "Discret.TButton", "copier"),
+            ("Télécharger le RIB", "rib", "Discret.TButton", "document"),
             ("Voir l'historique", "historique", "Discret.TButton", "horloge"),
             ("Supprimer", "supprimer", "Danger.TButton", "poubelle"),
         ):
@@ -276,9 +281,13 @@ class VueClient(Vue):
 
     def _creer_historique(self, types: dict[str, str]) -> None:
         page = self.menu.ajouter(
-            "Historique", "Vos opérations, à filtrer par compte, par type ou par période.",
+            "Historique", "Filtrez vos opérations, ou sélectionnez-en une pour son reçu.",
             "horloge",
         )
+        for texte, action in (("Reçu PDF", "recu"), ("Relevé PDF", "releve")):
+            bouton(
+                page.actions, texte, self._actions[action], "PageDiscret.TButton", "document"
+            ).pack(side="left", padx=(px(self, 8), 0))
         filtres = barre_filtres(page)
         filtres.pack(fill="x", pady=(0, self._espace))
         filtres.columnconfigure(0, weight=1)
@@ -314,5 +323,6 @@ class VueClient(Vue):
         self.historique = Tableau(
             resultats, COLONNES_HISTORIQUE,
             "Aucune opération ne correspond. Modifiez les filtres, ou effacez-les.",
+            au_choix=lambda: None,
         )
         self.historique.pack(fill="both", expand=True)

@@ -23,6 +23,11 @@ class StatutCompte(Enum):
     BLOQUE = "BLOQUE"
     CLOTURE = "CLOTURE"
 
+    @property
+    def libelle(self) -> str:
+        """Nom lisible de l'état."""
+        return {"ACTIF": "Actif", "BLOQUE": "Bloqué", "CLOTURE": "Clôturé"}[self.value]
+
 
 class CompteBancaire(ABC):
     """Compte bancaire abstrait.

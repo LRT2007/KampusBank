@@ -126,6 +126,10 @@ class Tableau(ttk.Frame):
         self._dessiner()
         self._prevenir()
 
+    def identifiants(self) -> list[int]:
+        """Identifiants des lignes affichées."""
+        return [identifiant for identifiant, _ in self._lignes]
+
     def selection(self) -> int | None:
         """Identifiant de la ligne sélectionnée."""
         return self._choisie

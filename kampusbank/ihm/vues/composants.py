@@ -2,7 +2,8 @@
 
 import tkinter as tk
 from collections.abc import Callable, Sequence
-from tkinter import ttk
+from pathlib import Path
+from tkinter import filedialog, ttk
 
 from kampusbank.ihm.vues.dessin import icone, logo
 from kampusbank.ihm.vues.style import (
@@ -33,6 +34,14 @@ def bouton(
         couleur = COULEURS_ICONES.get(style, ENCRE)
         cree.configure(compound="left", image=icone(parent, image, px(parent, 18), couleur))
     return cree
+
+
+def entete_carte(bloc: ttk.Frame, titre: str) -> ttk.Frame:
+    """Ajoute un titre de bloc et renvoie sa ligne, qui peut recevoir un bouton à droite."""
+    entete = ttk.Frame(bloc, style="Blanc.TFrame")
+    entete.pack(fill="x")
+    ttk.Label(entete, text=titre, style="Section.TLabel").pack(side="left")
+    return entete
 
 
 def carte(parent: tk.Misc, titre: str = "") -> ttk.Frame:
@@ -147,7 +156,7 @@ class Vue(ttk.Frame):
     def __init__(self, parent: tk.Misc) -> None:
         super().__init__(parent)
         self._flottant = Avis(self, lambda: self._flottant.place(
-            relx=1, x=-px(self, 28), y=px(self, 20), anchor="ne"
+            relx=0.5, rely=1, x=px(self, 110), y=-px(self, 24), anchor="s"
         ))
 
     def avis_de_page(self) -> Avis | None:
@@ -178,6 +187,16 @@ class Vue(ttk.Frame):
         demande = Confirmation(self, titre, texte, action)
         self.wait_window(demande)
         return demande.acceptee
+
+    def choisir_pdf(self, nom: str) -> Path | None:
+        """Demande où enregistrer un document ; `nom` est proposé. None si on renonce."""
+        documents = Path.home() / "Documents"
+        choix = filedialog.asksaveasfilename(
+            parent=self, title="Enregistrer le PDF", initialfile=nom, defaultextension=".pdf",
+            filetypes=[("Document PDF", "*.pdf")],
+            initialdir=documents if documents.is_dir() else Path.home(),
+        )
+        return Path(choix) if choix else None
 
 
 class Page(ttk.Frame):

@@ -1,11 +1,9 @@
-"""Visuels de la banque : carte d'un compte, courbe du solde et répartition des comptes."""
+"""Cartes des comptes, à la façon de cartes bancaires."""
 
-import math
 import tkinter as tk
 from collections.abc import Callable
 from dataclasses import dataclass
 from decimal import Decimal
-from tkinter import font as tkfont
 from tkinter import ttk
 
 from kampusbank.domaine.montants import euros
@@ -13,14 +11,9 @@ from kampusbank.ihm.vues.dessin import fond_carte, icone, nuance, rectangle
 from kampusbank.ihm.vues.style import (
     BLANC,
     BLEU,
-    BLEU_PALE,
-    BORDURE,
-    CORPS,
     CORPS_FORT,
     ENCRE,
     FOND,
-    GRIS,
-    GRIS_PALE,
     PETIT,
     PETIT_FORT,
     POLICE_FORTE,
@@ -155,158 +148,6 @@ class PileCartes(tk.Canvas):
         self.create_text(
             bord, bas - bord, text="KampusBank", fill="#c3cbea", font=PETIT_FORT, anchor="sw"
         )
-
-
-@dataclass(frozen=True)
-class PointSolde:
-    """Solde total après une opération."""
-
-    date: str
-    libelle: str
-    solde: Decimal
-
-
-def _graduation(maximum: float) -> int:
-    """Écart entre deux graduations : 1, 2 ou 5 fois une puissance de 10."""
-    pas = 1
-    while True:
-        for facteur in (1, 2, 5):
-            if pas * facteur * 4 >= maximum:
-                return pas * facteur
-        pas *= 10
-
-
-class CourbeSolde(tk.Canvas):
-    """Évolution du solde : un palier par opération, le détail au survol."""
-
-    def __init__(self, parent: tk.Misc) -> None:
-        super().__init__(
-            parent, width=1, height=1, background=BLANC, highlightthickness=0
-        )
-        self._points: list[PointSolde] = []
-        self._police = tkfont.Font(self, font=PETIT)
-        self.bind("<Configure>", lambda _e: self._dessiner())
-        self.bind("<Motion>", lambda e: self._detailler(e.x))
-        self.bind("<Leave>", lambda _e: self.delete("detail"))
-
-    def definir(self, points: list[PointSolde]) -> None:
-        """Remplace les points."""
-        self._points = points
-        self._dessiner()
-
-    def _dessiner(self) -> None:
-        self.delete("all")
-        largeur, hauteur = self.winfo_width(), self.winfo_height()
-        if largeur <= 1:
-            return
-        if not self._points:
-            self.create_text(
-                largeur // 2, hauteur // 2, fill=GRIS, font=CORPS, width=largeur,
-                text="La courbe apparaîtra après votre première opération.", justify="center",
-            )
-            return
-        maximum = float(max(p.solde for p in self._points))
-        pas = _graduation(maximum)
-        divisions = max(1, math.ceil(maximum / pas))
-        legendes = [f"{euros(Decimal(i * pas))[:-5]} €" for i in range(divisions + 1)]
-        self._gauche = max(self._police.measure(t) for t in legendes) + px(self, 10)
-        self._bas, haut = hauteur - px(self, 24), px(self, 10)
-        self._unite = (self._bas - haut) / (divisions * pas)
-        for rang, legende in enumerate(legendes):
-            y = self._y(Decimal(rang * pas))
-            self.create_line(self._gauche, y, largeur, y, fill=BORDURE)
-            self.create_text(
-                self._gauche - px(self, 8), y, text=legende, fill=GRIS, font=PETIT, anchor="e"
-            )
-        self._palier = (largeur - self._gauche) / len(self._points)
-        trace: list[float] = []
-        for rang, point in enumerate(self._points):
-            x, y = self._gauche + rang * self._palier, self._y(point.solde)
-            trace += [x, y, x + self._palier, y]
-        base = self._y(Decimal(0))
-        self.create_polygon(
-            self._gauche, base, *trace, largeur, base, fill=BLEU_PALE, outline=""
-        )
-        self.create_line(*trace, fill=BLEU, width=px(self, 2.4), capstyle="round")
-        for x, ancre, point in (
-            (self._gauche, "w", self._points[0]), (largeur, "e", self._points[-1]),
-        ):
-            self.create_text(
-                x, hauteur - px(self, 8), text=point.date, fill=GRIS, font=PETIT,
-                anchor="w" if ancre == "w" else "e",
-            )
-
-    def _y(self, solde: Decimal) -> float:
-        return self._bas - float(solde) * self._unite
-
-    def _detailler(self, x: int) -> None:
-        self.delete("detail")
-        if not self._points or x < self._gauche:
-            return
-        rang = min(int((x - self._gauche) / self._palier), len(self._points) - 1)
-        point = self._points[rang]
-        centre = self._gauche + (rang + 0.5) * self._palier
-        y = self._y(point.solde)
-        self.create_line(centre, y, centre, self._bas, fill=BLEU, dash=(3, 3), tags="detail")
-        rayon = px(self, 5)
-        point_image = rectangle(
-            self, 2 * rayon + 1, 2 * rayon + 1, rayon, BLANC, ((px(self, 2), BLEU),)
-        )
-        self.create_image(centre, y, image=point_image, tags="detail")
-        texte = f"{point.date} · {point.libelle}\n{euros(point.solde)}"
-        marge = px(self, 10)
-        place = max(self._police.measure(t) for t in texte.split("\n")) + 2 * marge
-        haut = 2 * self._police.metrics("linespace") + marge
-        gauche = min(max(centre - place / 2, 0), self.winfo_width() - place)
-        sommet = y - haut - 2 * rayon
-        if sommet < 0:
-            sommet = min(y + 2 * rayon, self._bas - haut)
-        bulle = rectangle(self, place, haut, px(self, 8), ENCRE)
-        self.create_image(gauche, sommet, image=bulle, anchor="nw", tags="detail")
-        self.create_text(
-            gauche + marge, sommet + haut / 2, text=texte, fill=BLANC, font=PETIT, anchor="w",
-            tags="detail",
-        )
-
-
-@dataclass(frozen=True)
-class Part:
-    """Ligne de la répartition des comptes."""
-
-    libelle: str
-    nombre: int
-    detail: str
-    couleur: str
-
-
-class Repartition(ttk.Frame):
-    """Barres horizontales : le nombre de comptes de chaque type."""
-
-    def __init__(self, parent: tk.Misc) -> None:
-        super().__init__(parent, style="Blanc.TFrame")
-        self.columnconfigure(1, weight=1)
-
-    def definir(self, parts: list[Part]) -> None:
-        """Remplace les barres."""
-        for ancien in self.winfo_children():
-            ancien.destroy()
-        maximum = max((p.nombre for p in parts), default=0) or 1
-        for rang, part in enumerate(parts):
-            espace = {"row": rang, "pady": px(self, 9)}
-            ttk.Label(self, text=part.libelle, style="Corps.TLabel").grid(
-                column=0, sticky="w", padx=(0, px(self, 20)), **espace  # type: ignore[arg-type]
-            )
-            fond = tk.Frame(self, background=GRIS_PALE, height=px(self, 14))
-            fond.grid(column=1, sticky="ew", **espace)  # type: ignore[arg-type]
-            tk.Frame(fond, background=part.couleur).place(
-                relwidth=part.nombre / maximum, relheight=1
-            )
-            ttk.Label(self, text=str(part.nombre), style="Fort.TLabel").grid(
-                column=2, sticky="e", padx=px(self, 20), **espace  # type: ignore[arg-type]
-            )
-            ttk.Label(self, text=part.detail, style="Discret.TLabel").grid(
-                column=3, sticky="e", **espace  # type: ignore[arg-type]
-            )
 
 
 class RangeeComptes(ttk.Frame):

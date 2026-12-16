@@ -8,7 +8,7 @@ version = "1.0.0"
 description = "Application de gestion bancaire pour la banque fictive KampusBank"
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = ["bcrypt>=4.0"]
+dependencies = ["bcrypt>=4.0", "fpdf2>=2.8"]
 
 [project.optional-dependencies]
 mysql = ["PyMySQL>=1.1"]

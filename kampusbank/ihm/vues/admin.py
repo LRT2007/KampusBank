@@ -13,14 +13,22 @@ from kampusbank.ihm.vues.composants import (
     Formulaire,
     Indicateurs,
     Menu,
+    Page,
     Vue,
     barre_filtres,
     bouton,
     carte,
+    entete_carte,
+)
+from kampusbank.ihm.vues.graphiques import (
+    BarresMensuelles,
+    CourbeSolde,
+    Legende,
+    Repartition,
 )
 from kampusbank.ihm.vues.style import px
 from kampusbank.ihm.vues.tableau import Colonne, Tableau
-from kampusbank.ihm.vues.visuels import PETITE_CARTE, CarteCompte, FicheCompte, Repartition
+from kampusbank.ihm.vues.visuels import PETITE_CARTE, CarteCompte, FicheCompte
 
 LARGEUR_PANNEAU = 230
 COLONNES_CLIENTS = (
@@ -56,12 +64,18 @@ class VueAdmin(Vue):
         )
         self.profil = carte_profil(profil, actions["profil"])
 
+    def _bouton_pdf(self, page: Page, texte: str, action: str) -> None:
+        bouton(
+            page.actions, texte, self._actions[action], "PageDiscret.TButton", "document"
+        ).pack(side="right")
+
     # --- clients ---
 
     def _creer_clients(self) -> None:
         page = self.menu.ajouter(
             "Clients", "Recherchez un client, puis sélectionnez-le pour agir.", "clients"
         )
+        self._bouton_pdf(page, "Liste PDF", "liste_clients")
         recherche = barre_filtres(page)
         recherche.pack(fill="x", pady=(0, self._espace))
         recherche.columnconfigure(0, weight=1)
@@ -93,11 +107,19 @@ class VueAdmin(Vue):
         ttk.Frame(self._fiche, style="Blanc.TFrame", width=px(self, LARGEUR_PANNEAU)).pack()
         for texte, action, style, image in (
             ("Supprimer", "supprimer_client", "Danger.TButton", "poubelle"),
-            ("Modifier", "modifier_client", "Discret.TButton", "crayon"),
             ("Voir ses comptes", "comptes_client", "Discret.TButton", "carte"),
         ):
             bouton(self._fiche, texte, self._actions[action], style, image).pack(
                 side="bottom", fill="x", pady=(px(self, 6), 0)
+            )
+        paire = ttk.Frame(self._fiche, style="Blanc.TFrame")
+        paire.pack(side="bottom", fill="x")
+        for colonne, (texte, action, image) in enumerate(
+            (("Modifier", "modifier_client", "crayon"), ("PDF", "fiche_client", "document"))
+        ):
+            paire.columnconfigure(colonne, weight=1, uniform="paire")
+            bouton(paire, texte, self._actions[action], "Discret.TButton", image).grid(
+                row=0, column=colonne, sticky="ew", padx=(px(self, 6) if colonne else 0, 0)
             )
         liste = carte(page)
         liste.pack(side="left", fill="both", expand=True)
@@ -124,6 +146,7 @@ class VueAdmin(Vue):
     def _creer_comptes(self) -> None:
         page = self.menu.ajouter("Comptes", "Sélectionnez un compte pour agir.", "carte")
         self._titre_comptes = page.titre
+        self._bouton_pdf(page, "Liste PDF", "liste_comptes")
         self._tous: ttk.Button = bouton(
             page.actions, "Tous les comptes", self._actions["tous_comptes"],
             "PageDiscret.TButton",
@@ -140,8 +163,12 @@ class VueAdmin(Vue):
         )
         self.comptes.pack(fill="both", expand=True)
 
-        operations = carte(page_comptes, "Historique du compte")
+        operations = carte(page_comptes)
         operations.grid(row=1, column=0, sticky="nsew")
+        bouton(
+            entete_carte(operations, "Historique du compte"), "Relevé PDF",
+            self._actions["releve"], "Lien.TButton", "document",
+        ).pack(side="right")
         self.historique = Tableau(
             operations, COLONNES_OPERATIONS, "Ce compte n'a aucune opération."
         )
@@ -175,7 +202,7 @@ class VueAdmin(Vue):
         """Indique de qui viennent les comptes affichés ; vide pour tous."""
         self._titre_comptes.configure(text=f"Comptes de {client}" if client else "Comptes")
         if client:
-            self._tous.pack()
+            self._tous.pack(side="right", padx=(0, px(self, 8)))
         else:
             self._tous.pack_forget()
 
@@ -186,13 +213,38 @@ class VueAdmin(Vue):
         self.statistiques = Indicateurs(
             page,
             {"Clients": "clients", "Comptes ouverts": "carte",
-             "Somme totale des dépôts": "depot"},
+             "Total des soldes": "barres", "Total des dépôts": "depot"},
         )
         self.statistiques.pack(fill="x", pady=(0, self._espace))
-        bloc = carte(page, "Comptes ouverts par type")
-        bloc.pack(fill="x")
-        self.repartition = Repartition(bloc)
-        self.repartition.pack(fill="x")
+        self._bouton_pdf(page, "Rapport PDF", "rapport")
+        grille = ttk.Frame(page)
+        grille.pack(fill="both", expand=True)
+        for rang in (0, 1):
+            grille.columnconfigure(rang, weight=1, uniform="graphiques")
+        grille.rowconfigure(0, weight=1)
+
+        def bloc(ligne: int, colonne: int, titre: str) -> tuple[ttk.Frame, ttk.Frame]:
+            cadre = carte(grille)
+            cadre.grid(
+                row=ligne, column=colonne, sticky="nsew",
+                padx=(self._espace if colonne else 0, 0), pady=(self._espace if ligne else 0, 0),
+            )
+            return cadre, entete_carte(cadre, titre)
+
+        vide = "Le graphique apparaîtra après la première opération."
+        cadre, entete = bloc(0, 0, "Dépôts et retraits par mois")
+        Legende(entete, BarresMensuelles.LEGENDE).pack(side="right")
+        self.barres = BarresMensuelles(cadre, vide)
+        cadre, _ = bloc(0, 1, "Argent confié à la banque")
+        self.courbe = CourbeSolde(cadre, vide)
+        for graphique in (self.barres, self.courbe):
+            graphique.pack(fill="both", expand=True, pady=(px(self, 8), 0))
+        cadre, _ = bloc(1, 0, "Comptes ouverts par type")
+        self.types = Repartition(cadre, "Aucun compte ouvert.")
+        cadre, _ = bloc(1, 1, "Plus gros soldes")
+        self.gros_soldes = Repartition(cadre, "Aucun client inscrit.")
+        for repartition in (self.types, self.gros_soldes):
+            repartition.pack(fill="both", expand=True, pady=(px(self, 8), 0))
 
 
 class DialogueClient(Fenetre):
